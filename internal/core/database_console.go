@@ -287,7 +287,8 @@ func (c *Core) startDatabaseConsole(ctx context.Context, data json.RawMessage) (
 		return nil, err
 	}
 	life, cancel := context.WithCancel(context.Background())
-	child, err := process.Start(life, process.Spec{Program: program, Args: []string{"-c", DisplayPath(ini), "-S", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)), "-t", DisplayPath(dir)}, Directory: dir, Environment: map[string]string{"PHPRC": DisplayPath(ini), "PHP_INI_SCAN_DIR": ""}, RemoveEnvironment: []string{"PHP_CLI_SERVER_WORKERS"}, Stdout: log, Stderr: log})
+	args := append(phpIniArgs(program, ini), "-S", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)), "-t", DisplayPath(dir))
+	child, err := process.Start(life, process.Spec{Program: program, Args: args, Directory: dir, Environment: map[string]string{"PHPRC": DisplayPath(ini), "PHP_INI_SCAN_DIR": ""}, RemoveEnvironment: []string{"PHP_CLI_SERVER_WORKERS"}, Stdout: log, Stderr: log})
 	if err != nil {
 		cancel()
 		log.Close()

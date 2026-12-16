@@ -69,7 +69,10 @@ func (c *Core) reconcilePackages(ctx context.Context) (any, error) {
 			if err != nil {
 				return nil, err
 			}
-			var pkg Package
+			var pkg struct {
+				Package
+				URL string `json:"url"`
+			}
 			if json.Unmarshal(content, &pkg) != nil || pkg.ID != id.Name() || pkg.Version != version.Name() || pkg.Category == "" {
 				continue
 			}
@@ -100,7 +103,7 @@ func (c *Core) reconcilePackages(ctx context.Context) (any, error) {
 			if err != nil {
 				return nil, err
 			}
-			row, inserted, recordErr := c.reconcilePackageRecord(ctx, pkg, root, info.ModTime())
+			row, inserted, recordErr := c.reconcilePackageRecord(ctx, pkg.Package, pkg.URL, root, info.ModTime())
 			unlockErr := unlock()
 			if recordErr != nil || unlockErr != nil {
 				return nil, errors.Join(recordErr, unlockErr)
@@ -115,7 +118,17 @@ func (c *Core) reconcilePackages(ctx context.Context) (any, error) {
 	}
 	return result, nil
 }
-func (c *Core) reconcilePackageRecord(ctx context.Context, pkg Package, root string, modified time.Time) (map[string]any, bool, error) {
+func (c *Core) reconcilePackageRecord(ctx context.Context, pkg Package, address, root string, modified time.Time) (map[string]any, bool, error) {
+	if (pkg.ID == "npm" || pkg.ID == "pnpm") && pkg.Entry != "package/pnpm" && pkg.Entry != "package/pnpm.exe" {
+		if err := prepareJSCLI(pkg.ID, pkg.Version, address, pkg.Entry, root, true); err != nil {
+			// Ignore corrupt metadata like other invalid snapshots, but surface filesystem failures.
+			var invalidPackage *AppError
+			if errors.As(err, &invalidPackage) || os.IsNotExist(err) {
+				return nil, false, nil
+			}
+			return nil, false, err
+		}
+	}
 	if pkg.ID == "composer" && pkg.Entry == "composer.phar" {
 		if err := prepareComposerCLI(root); err != nil {
 			return nil, false, err

@@ -8,6 +8,10 @@ import (
 	"syscall"
 )
 
+func apacheControlReady(child *process.Child) (bool, error) {
+	return child.OwnsPID(child.PID)
+}
+
 func signalApache(child *process.Child, reload bool) error {
 	owned, err := child.OwnsPID(child.PID)
 	if err != nil {

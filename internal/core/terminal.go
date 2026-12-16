@@ -185,10 +185,24 @@ func (c *Core) terminalEnvironment(ctx context.Context, siteID string) (terminal
 	})
 	sort.Strings(out.Warnings)
 	dirs := []string{}
+	javaHome := ""
 	for _, entry := range out.Entries {
 		dirs = append(dirs, string(entry.BinDir))
+		if entry.ID == "temurin-jdk21" {
+			javaHome = DisplayPath(filepath.Dir(string(entry.BinDir)))
+		}
 	}
 	out.Script = terminalScript(dirs)
+	// Gradle and Tomcat prefer an inherited JAVA_HOME over the selected PATH.
+	if javaHome != "" {
+		if runtime.GOOS == "windows" {
+			out.Script += "\n$env:JAVA_HOME = " + powershellQuote(javaHome)
+		} else {
+			out.Script += "\nexport JAVA_HOME=" + shellQuote(javaHome)
+		}
+	} else if selected["gradle"].Install != nil || selected["tomcat"].Install != nil {
+		out.Warnings = append(out.Warnings, "Gradle 和 Tomcat 需要 Java，当前未选择受管 JDK，请确认系统 JAVA_HOME 或 java 命令可用。")
+	}
 	payload, _ := json.Marshal([]any{out, siteID, projectRevision})
 	digest := sha256.Sum256(payload)
 	out.Revision = hex.EncodeToString(digest[:])

@@ -295,7 +295,7 @@ func (c *Core) installPackage(parent context.Context, key, request string) (resu
 		return nil, err
 	}
 	if pkg.ID == "npm" || pkg.ID == "pnpm" {
-		if err = prepareJSCLI(pkg.ID, pkg.Version, pkg.URL, pkg.Entry, prepared); err != nil {
+		if err = prepareJSCLI(pkg.ID, pkg.Version, pkg.URL, pkg.Entry, prepared, false); err != nil {
 			return nil, err
 		}
 	}

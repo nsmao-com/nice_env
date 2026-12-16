@@ -13,6 +13,8 @@ import (
 func planApacheMove(ctx context.Context, root string, rebase dataPathRebase, overrides map[string]string) (*nginxMovePlan, error) {
 	plan := &nginxMovePlan{roles: map[string]uint8{}, edits: map[string]string{}}
 	main := filepath.Join(root, "etc", "apache", "httpd.conf")
+	oldEtc := filepath.Join(rebase.source, "etc", "apache")
+	newEtc := filepath.Join(rebase.target, "etc", "apache")
 	serverRoot := ""
 	defines := map[string]string{}
 	active := map[string]bool{}
@@ -112,6 +114,7 @@ func planApacheMove(ctx context.Context, root string, rebase dataPathRebase, ove
 			}
 			resource := slices.Contains([]string{"authuserfile", "authgroupfile", "typesconfig", "sslcertificatefile", "sslcertificatekeyfile", "sslcertificatechainfile", "sslcacertificatefile", "sslcacertificatepath", "sslcarevocationfile", "sslcarevocationpath"}, name)
 			include := name == "include" || name == "includeoptional"
+			managedSites := include && key == nginxMoveKey(main) && (managedApacheInclude(strings.TrimSpace(line), oldEtc) || managedApacheInclude(strings.TrimSpace(line), newEtc))
 			if include || resource {
 				value, err := expand(tokens[1].value)
 				if err != nil {
@@ -125,7 +128,12 @@ func planApacheMove(ctx context.Context, root string, rebase dataPathRebase, ove
 				}
 				value = DisplayPath(toCopy(value))
 				paths := []string{value}
-				if include && strings.ContainsAny(value, "*?[") {
+				if managedSites {
+					paths, err = globUnder(root, "etc/apache/sites/*.conf")
+					if err != nil {
+						return err
+					}
+				} else if include && strings.ContainsAny(value, "*?[") {
 					if strings.Contains(value, "[") {
 						return invalid("Apache include 字符类通配符无法安全迁移，请使用 * 或明确文件名")
 					}
@@ -155,6 +163,10 @@ func planApacheMove(ctx context.Context, root string, rebase dataPathRebase, ove
 						return err
 					}
 				}
+			}
+			if managedSites {
+				lines[i] = strings.Replace(line, strings.TrimSpace(line), apacheSitesInclude(newEtc), 1)
+				continue
 			}
 			lines[i], err = rebaseConfigLine(rebase, path, line)
 			if err != nil {

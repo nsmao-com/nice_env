@@ -524,6 +524,8 @@ func (c *Core) pathCommand(ctx context.Context, data json.RawMessage, action str
 				dependency = "node"
 			} else if in.ID == "composer" && chosen["php"].Install != nil {
 				dependency = "php"
+			} else if (in.ID == "gradle" || in.ID == "tomcat") && chosen["temurin-jdk21"].Install != nil {
+				dependency = "temurin-jdk21"
 			}
 			if dependency != "" && !slices.Contains(ids, dependency) {
 				ids = append(ids, dependency)

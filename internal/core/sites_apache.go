@@ -20,6 +20,17 @@ func apacheQuote(value string) string {
 	return `"` + value + `"`
 }
 func apachePath(value string) string { return apacheQuote(filepath.ToSlash(DisplayPath(value))) }
+
+var apacheGlobLiteral = strings.NewReplacer("[", "[[]", "?", "[?]", "*", "[*]")
+
+func apacheSitesInclude(etc string) string {
+	dir := filepath.ToSlash(DisplayPath(filepath.Join(etc, "sites")))
+	return "IncludeOptional " + apacheQuote(apacheGlobLiteral.Replace(dir)+"/*.conf")
+}
+
+func managedApacheInclude(line, etc string) bool {
+	return line == apacheSitesInclude(etc) || line == "IncludeOptional "+apachePath(filepath.Join(etc, "sites", "*.conf"))
+}
 func apacheSiteAccess(site Site) string {
 	policy := site.Runtime.Access
 	if policy == nil {
@@ -110,7 +121,7 @@ func (c *Core) renderApacheSite(site Site, options siteConfigOptions) (string, e
 	if runtime.GOOS == "windows" {
 		rootPattern = "(?i:" + rootPattern + ")"
 	}
-	directory := strings.NewReplacer("[", "[[]", "?", "[?]", "*", "[*]").Replace(root)
+	directory := apacheGlobLiteral.Replace(root)
 	gate := apacheSiteAccess(site)
 	names := "    ServerName " + site.Domains[0] + "\n    ServerAlias " + strings.Join(site.Domains, " ") + "\n"
 	logs := fmt.Sprintf("    CustomLog %s \"%%h %%l %%u %%t \\\"%%r\\\" %%>s %%b\"\n    ErrorLog %s\n", apachePath(filepath.Join(c.Home, "logs", "apache", site.ID+".access.log")), apachePath(filepath.Join(c.Home, "logs", "apache", site.ID+".error.log")))

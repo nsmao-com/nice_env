@@ -191,6 +191,9 @@ func (c *Core) resolveService(ctx context.Context, e *serviceEntry) (*resolvedSe
 			return nil, err
 		}
 	}
+	if p.ID == "zincsearch" {
+		r.env["ZINC_SERVER_ADDRESS"] = "127.0.0.1"
+	}
 	if p.Run.Cwd != "" {
 		r.cwd, err = r.expand(p.Run.Cwd)
 		if err != nil {

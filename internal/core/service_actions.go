@@ -360,15 +360,12 @@ func (c *Core) startServiceAttempt(ctx context.Context, e *serviceEntry, automat
 	e.revision = revision
 	c.services.mu.Unlock()
 	spec := process.Spec{Program: r.program, Args: r.args, Directory: r.cwd, Environment: r.env, RemoveEnvironment: r.removeEnvironment, Stdout: log, Stderr: log}
-	if e.pkg.ID == "nats" || e.pkg.ID == "rnacos" || e.pkg.ID == "etcd" || e.pkg.ID == "mailpit" {
+	switch e.pkg.ID {
+	case "nats", "rnacos", "etcd", "mailpit", "temporal-cli", "zincsearch", "qdrant", "mongodb", "sftpgo", "mihomo", "tomcat", "neo4j", "elasticsearch":
 		spec.ConsoleSignals = true
 		spec.ConsoleInterrupt = true
-	}
-	if e.pkg.ID == "minio" || e.pkg.ID == "coredns" || e.pkg.ID == "qdrant" || e.pkg.ID == "mongodb" || e.pkg.ID == "sftpgo" || e.pkg.ID == "mihomo" || e.pkg.ID == "tomcat" || e.pkg.ID == "neo4j" || e.pkg.ID == "elasticsearch" || e.pkg.ID == "rabbitmq" {
+	case "minio", "coredns", "rabbitmq":
 		spec.ConsoleSignals = true
-	}
-	if e.pkg.ID == "qdrant" || e.pkg.ID == "mongodb" || e.pkg.ID == "sftpgo" || e.pkg.ID == "mihomo" || e.pkg.ID == "tomcat" || e.pkg.ID == "neo4j" || e.pkg.ID == "elasticsearch" {
-		spec.ConsoleInterrupt = true
 	}
 	if e.pkg.ID == "postgresql" {
 		spec.RemoveEnvironment = postgresRemoveEnvironment()
@@ -376,9 +373,10 @@ func (c *Core) startServiceAttempt(ctx context.Context, e *serviceEntry, automat
 	var pids []int
 	if e.pkg.ID == "php" {
 		specs := make([]process.Spec, 0, phpPoolWorkers)
+		iniArgs := phpIniArgs(r.program, filepath.Join(r.etc, "php.ini"))
 		for _, port := range r.ports {
 			worker := spec
-			worker.Args = []string{"-b", net.JoinHostPort("127.0.0.1", strconv.Itoa(port))}
+			worker.Args = append(iniArgs[:len(iniArgs):len(iniArgs)], "-b", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
 			specs = append(specs, worker)
 		}
 		// php-cgi has no Windows shutdown command. Stop only these owned,
@@ -585,6 +583,15 @@ func (c *Core) waitServiceReady(ctx context.Context, e *serviceEntry, r *resolve
 			delete(wanted, int(listener.Laddr.Port))
 		}
 		if len(wanted) == 0 {
+			if e.pkg.ID == "apache" {
+				ready, err := apacheControlReady(child)
+				if err != nil {
+					return err
+				}
+				if !ready {
+					continue
+				}
+			}
 			if e.pkg.ID == "coredns" {
 				ready, err := coreDNSReady(ctx, r, child)
 				if err != nil {

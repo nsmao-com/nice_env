@@ -201,11 +201,8 @@ func (c *Core) redisConnect(ctx context.Context, e *serviceEntry, credentials *r
 		// MSYS reports its emulated POSIX PID. Verify the native listener again
 		// and bind INFO to this exact configuration before exposing the OS PID.
 		reported := r.info["config_file"]
-		if strings.HasPrefix(reported, "/cygdrive/") && len(reported) > 11 {
-			reported = reported[10:11] + ":" + reported[11:]
-		}
 		// Redis 7+ can echo the exact glob-escaped MSYS operand from startup.
-		if reported == "" || r.info["config_file"] != configArg && !sameLocalPath(filepath.FromSlash(reported), configPath) {
+		if reported == "" || reported != configArg && !sameLocalPath(redisNativePath(reported), configPath) {
 			return nil, invalid("Redis 返回的配置路径与当前实例不符")
 		}
 		if err = c.verifyDatabaseListener(ctx, e); err != nil {
@@ -230,6 +227,16 @@ func (c *Core) redisConnect(ctx context.Context, e *serviceEntry, credentials *r
 func (c *Core) selectedRedis(version string) (*serviceEntry, error) {
 	return c.serviceEntry("redis", version)
 }
+
+func redisNativePath(value string) string {
+	if runtime.GOOS == "windows" {
+		if drive, ok := strings.CutPrefix(value, "/cygdrive/"); ok && len(drive) > 1 && drive[1] == '/' {
+			value = drive[:1] + ":" + drive[1:]
+		}
+	}
+	return filepath.FromSlash(value)
+}
+
 func redisPOSIX(program string) bool {
 	if runtime.GOOS != "windows" {
 		return true

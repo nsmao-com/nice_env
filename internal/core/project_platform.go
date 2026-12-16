@@ -97,9 +97,9 @@ func phpCheckSpec(program, dir string, args []string) process.Spec {
 	}
 	// Remove inherited values first; the required per-check values are supplied
 	// after filtering, so callers never share Composer's global home or plugins.
-	env := map[string]string{"PHP_INI_SCAN_DIR": "", "COMPOSER_HOME": filepath.Join(dir, "home"), "COMPOSER_CACHE_DIR": filepath.Join(dir, "cache"), "COMPOSER_DISABLE_NETWORK": "1", "COMPOSER_NO_INTERACTION": "1", "COMPOSER_ALLOW_SUPERUSER": "1", "COMPOSER_MAX_PARALLEL_PROCESSES": "1"}
+	env := map[string]string{"PHP_INI_SCAN_DIR": "", "COMPOSER_HOME": DisplayPath(filepath.Join(dir, "home")), "COMPOSER_CACHE_DIR": DisplayPath(filepath.Join(dir, "cache")), "COMPOSER_DISABLE_NETWORK": "1", "COMPOSER_NO_INTERACTION": "1", "COMPOSER_ALLOW_SUPERUSER": "1", "COMPOSER_MAX_PARALLEL_PROCESSES": "1"}
 	remove = slices.DeleteFunc(remove, func(key string) bool { _, ok := env[strings.ToUpper(key)]; return ok })
-	return process.Spec{Program: program, Directory: dir, Args: args, Environment: env, RemoveEnvironment: remove}
+	return process.Spec{Program: program, Directory: DisplayPath(dir), Args: args, Environment: env, RemoveEnvironment: remove}
 }
 func runPHPCheck(ctx context.Context, spec process.Spec, timeout time.Duration) (int, string, string, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
@@ -441,7 +441,7 @@ func (c *Core) projectPlatformCheck(ctx context.Context, data json.RawMessage) (
 	if in.IncludeDev {
 		devMode = "dev"
 	}
-	args := []string{"-c", DisplayPath(ini), "-d", "memory_limit=128M", "-d", "auto_prepend_file=", "-d", "auto_append_file=", "-d", "opcache.preload=", "-d", "display_errors=stderr", "-d", "log_errors=0", "-r", phpPlatformProbe, "--", DisplayPath(composer), devMode}
+	args := append(phpIniArgs(php, ini), "-d", "memory_limit=128M", "-d", "auto_prepend_file=", "-d", "auto_append_file=", "-d", "opcache.preload=", "-d", "display_errors=stderr", "-d", "log_errors=0", "-r", phpPlatformProbe, "--", DisplayPath(composer), devMode)
 	code, output, detail, err := runPHPCheck(ctx, phpCheckSpec(php, tmp, args), 15*time.Second)
 	if err != nil {
 		return nil, err

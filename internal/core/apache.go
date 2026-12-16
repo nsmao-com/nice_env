@@ -58,6 +58,7 @@ func (c *Core) renderApacheConfig(ctx context.Context, e *serviceEntry, r *resol
 	out := []string{}
 	depth := 0
 	listenCount := 0
+	include := apacheSitesInclude(r.etc)
 	for _, line := range lines {
 		trim := strings.TrimSpace(line)
 		fields := strings.Fields(trim)
@@ -69,6 +70,13 @@ func (c *Core) renderApacheConfig(ctx context.Context, e *serviceEntry, r *resol
 		}
 		if depth == 0 && len(fields) > 0 && !strings.HasPrefix(trim, "#") {
 			key := strings.ToLower(fields[0])
+			if key == "includeoptional" && managedApacheInclude(trim, r.etc) {
+				if seen["sites"] {
+					continue
+				}
+				seen["sites"] = true
+				line = strings.Replace(line, trim, include, 1)
+			}
 			if key == "define" && len(fields) > 1 {
 				key += " " + strings.ToLower(fields[1])
 			}
@@ -127,8 +135,7 @@ func (c *Core) renderApacheConfig(ctx context.Context, e *serviceEntry, r *resol
 	if len(moduleLines) > 0 {
 		text = strings.Join(moduleLines, "\n") + "\n" + text
 	}
-	include := "IncludeOptional " + apachePath(filepath.Join(r.etc, "sites", "*.conf"))
-	if !strings.Contains(text, include) {
+	if !seen["sites"] {
 		text += "\n" + include + "\n"
 	}
 	return text, nil

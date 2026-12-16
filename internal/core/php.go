@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -19,6 +20,34 @@ func phpIniQuote(path string) (string, error) {
 		return "", invalid("PHP 配置路径含无法安全表达的字符")
 	}
 	return `"` + value + `"`, nil
+}
+
+// Windows PHP reads extension_dir from php.ini as ANSI bytes. Pass the
+// generated UTF-8 path through argv instead, leaving custom settings alone.
+func phpIniArgs(program, ini string) []string {
+	args := []string{"-c", DisplayPath(ini)}
+	if runtime.GOOS != "windows" {
+		return args
+	}
+	ext, err := phpIniQuote(filepath.Join(filepath.Dir(program), "ext"))
+	if err != nil || strings.IndexFunc(ext, func(r rune) bool { return r > 127 }) < 0 {
+		return args
+	}
+	text, err := readConfigText(ini)
+	if err != nil {
+		return args
+	}
+	var value string
+	for line := range strings.SplitSeq(text, "\n") {
+		key, raw, ok := strings.Cut(line, "=")
+		if ok && strings.EqualFold(strings.TrimSpace(key), "extension_dir") {
+			value = strings.TrimSpace(raw)
+		}
+	}
+	if value == ext {
+		args = append(args, "-d", "extension_dir="+ext)
+	}
+	return args
 }
 
 func (c *Core) preparePHP(ctx context.Context, e *serviceEntry, r *resolvedService) error {

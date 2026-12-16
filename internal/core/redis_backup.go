@@ -781,12 +781,8 @@ func (c *Core) createRedisBackup(ctx context.Context, version string) (any, erro
 	if err != nil {
 		return nil, err
 	}
-	if strings.HasPrefix(actualDir, "/cygdrive/") && len(actualDir) > 11 {
-		actualDir = actualDir[10:11] + ":" + actualDir[11:]
-	}
-	actualDir = filepath.Clean(filepath.FromSlash(actualDir))
 	expected := filepath.Join(c.Home, "data", "redis")
-	if !strings.EqualFold(actualDir, expected) {
+	if !sameLocalPath(redisNativePath(actualDir), expected) {
 		return nil, invalid("Redis 实际持久化目录与受管目录不符")
 	}
 	filename, err := configGet("dbfilename")

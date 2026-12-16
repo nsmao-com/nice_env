@@ -87,7 +87,7 @@ func phpModules(ctx context.Context, r *resolvedService, ini string) (map[string
 	}
 	args := []string{"-n", "-m"}
 	if ini != "" {
-		args = []string{"-c", DisplayPath(ini), "-m"}
+		args = append(phpIniArgs(program, ini), "-m")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()

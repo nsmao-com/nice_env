@@ -313,13 +313,14 @@ func (c *Core) scaffoldComposer(ctx context.Context, root string, site Site, tem
 		return err
 	}
 	defer os.RemoveAll(stage)
+	composer = DisplayPath(composer)
 	command := func(dir string, args ...string) process.Spec {
-		spec := phpCheckSpec(php, dir, append([]string{"-c", DisplayPath(ini)}, args...))
+		spec := phpCheckSpec(php, dir, append(phpIniArgs(php, ini), args...))
 		delete(spec.Environment, "COMPOSER_DISABLE_NETWORK")
 		spec.RemoveEnvironment = append(spec.RemoveEnvironment, "COMPOSER_DISABLE_NETWORK")
-		spec.Environment["COMPOSER_HOME"] = filepath.Join(stage, "home")
-		spec.Environment["COMPOSER_CACHE_DIR"] = filepath.Join(c.Home, "downloads", "composer-cache")
-		spec.Environment["PATH"] = filepath.Dir(php) + string(os.PathListSeparator) + os.Getenv("PATH")
+		spec.Environment["COMPOSER_HOME"] = DisplayPath(filepath.Join(stage, "home"))
+		spec.Environment["COMPOSER_CACHE_DIR"] = DisplayPath(filepath.Join(c.Home, "downloads", "composer-cache"))
+		spec.Environment["PATH"] = DisplayPath(filepath.Dir(php)) + string(os.PathListSeparator) + os.Getenv("PATH")
 		return spec
 	}
 	check := func(dir string) error {

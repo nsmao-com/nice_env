@@ -136,7 +136,7 @@ func xdebugSettings(text string) map[string]string {
 func xdebugProbe(ctx context.Context, program, ini, dll string) (*string, error) {
 	args := []string{"-n"}
 	if ini != "" {
-		args = []string{"-c", DisplayPath(ini)}
+		args = phpIniArgs(program, ini)
 	}
 	if dll != "" {
 		args = append(args, "-d", "zend_extension="+DisplayPath(dll))

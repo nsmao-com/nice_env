@@ -210,8 +210,16 @@ func composerLauncher() (string, string) {
 // follows the terminal's selected PHP, including after a directory migration.
 func prepareComposerCLI(root string) error {
 	name, script := composerLauncher()
-	path := filepath.Join(root, name)
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0755)
+	dir, err := os.OpenRoot(root)
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	return createLauncher(dir, name, script)
+}
+
+func createLauncher(dir *os.Root, path, script string) error {
+	f, err := dir.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0755)
 	if os.IsExist(err) {
 		return nil // Never replace an existing user launcher during reconciliation.
 	}
@@ -220,17 +228,22 @@ func prepareComposerCLI(root string) error {
 	}
 	_, writeErr := f.WriteString(script)
 	if err = errors.Join(writeErr, f.Close()); err != nil {
-		return errors.Join(err, os.Remove(path))
+		return errors.Join(err, dir.Remove(path))
 	}
 	return nil
 }
 
-func prepareJSCLI(id, version, address, entry, root string) error {
+func prepareJSCLI(id, version, address, entry, root string, repair bool) error {
 	name, err := npmPackageName(id, version, address)
 	if err != nil {
 		return err
 	}
-	data, err := os.ReadFile(filepath.Join(root, "package", "package.json"))
+	dir, err := os.OpenRoot(root)
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	data, _, err := envRead(dir, filepath.Join("package", "package.json"))
 	if err != nil {
 		return err
 	}
@@ -264,17 +277,25 @@ func prepareJSCLI(id, version, address, entry, root string) error {
 		if strings.TrimPrefix(meta.Bin[command], "./") != "bin/"+script {
 			return invalid("包管理器命令映射与入口不一致")
 		}
-		file := filepath.Join(root, "package", "bin", script)
-		if info, err := os.Lstat(file); err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
+		file := filepath.Join("package", "bin", script)
+		if info, err := siteCheck(dir, file, false); err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
 			return invalid("包管理器缺少 " + script)
 		}
+	}
+	for command, script := range commands {
 		launcher := "#!/bin/sh\nexec node \"$(dirname \"$0\")/" + script + "\" \"$@\"\n"
 		filename := command
 		if runtime.GOOS == "windows" {
 			filename += ".cmd"
-			launcher = "@echo off\r\nnode \"%~dp0" + script + "\" %*\r\n"
+			launcher = "@echo off\r\nsetlocal DisableDelayedExpansion\r\nnode \"%~dp0" + script + "\" %*\r\n"
 		}
-		if err = os.WriteFile(filepath.Join(root, "package", "bin", filename), []byte(launcher), 0755); err != nil {
+		path := filepath.Join("package", "bin", filename)
+		if repair {
+			err = createLauncher(dir, path, launcher)
+		} else {
+			err = dir.WriteFile(path, []byte(launcher), 0755)
+		}
+		if err != nil {
 			return err
 		}
 	}

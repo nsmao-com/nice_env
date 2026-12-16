@@ -231,6 +231,12 @@ func (c *Core) validateSiteInstalled(ctx context.Context, site Site) error {
 		if !info.IsDir() {
 			return invalid("站点根目录不存在")
 		}
+		if app := site.Runtime.Application; app != nil && app.CWD != nil {
+			info, err := os.Stat(applicationDirectory(string(site.RootDir), app))
+			if err != nil || !info.IsDir() {
+				return invalid("应用工作目录不存在或无法访问，请重新选择目录")
+			}
+		}
 	}
 	if site.Runtime.Kind == "redirect" && (site.Rewrite != "none" || site.DB != nil && site.DB.Enabled) {
 		return invalid("跳转站点不使用伪静态或数据库绑定")

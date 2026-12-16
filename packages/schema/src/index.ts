@@ -167,6 +167,11 @@ export const PackageManifestEntry = z.object({
   mirrors: z.array(z.string()).optional(),
   sha256: z.string().optional(),
   sizeBytes: z.number(),
+  rustComponents: z.object({
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    cargoSha256: z.string().regex(/^[a-f0-9]{64}$/i),
+    stdlibSha256: z.string().regex(/^[a-f0-9]{64}$/i),
+  }).optional(),
   /** 解压后主程序相对路径，如 nginx/nginx.exe */
   entry: z.string(),
   defaultPort: z.number().optional(),

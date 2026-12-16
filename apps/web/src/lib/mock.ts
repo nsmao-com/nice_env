@@ -521,7 +521,11 @@ const mockNodeLtsAliases = new Map<string, string>();
 const terminalRuntimeLabel = (id: string, name: string) => {
   switch (id) { case "php": return "PHP"; case "node": return "Node.js"; case "python": return "Python"; case "go": return "Go"; default: return name; }
 };
-const mockProjectRoot = (site: Site) => site.rootDir.replace(/\\/g, "/").replace(/\/$/, "").replace(/\/(public|out|dist|build)$/, "");
+const mockProjectRoot = (site: Site) => {
+  const app = site.runtime.application;
+  const root = (app?.cwd?.trim() || site.rootDir).replace(/\\/g, "/").replace(/\/$/, "");
+  return app ? root : root.replace(/\/(public|out|dist|build)$/, "");
+};
 function mockDetectedVersions(root: string): ProjectRuntimeVersions["detected"] {
   const files = mockProjectVersionFiles.get(root) ?? {};
   const numeric = (value: string, node: boolean) => {
@@ -1742,7 +1746,7 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
         const prioritized = (id: string) => Object.hasOwn(required, id) || (id === "php" && site?.runtime.kind === "php");
         const packageManager = (id: string) => ["npm", "pnpm"].includes(id);
         chosen.sort((a, b) => Number(packageManager(b.id)) - Number(packageManager(a.id)) || Number(prioritized(b.id)) - Number(prioritized(a.id)) || a.id.localeCompare(b.id));
-        const cwd = site ? site.rootDir.replace(/[\\/](public|out|dist|build)[\\/]?$/, "") : "…";
+        const cwd = site ? mockProjectRoot(site) : "…";
         const quoted = chosen.map((entry) => `'${entry.binDir.replace(/['‘’‚‛]/g, (quote) => quote + quote)}'`).join(",\n    ");
         return {
           shell: "powershell",

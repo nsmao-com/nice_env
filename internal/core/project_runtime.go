@@ -56,6 +56,8 @@ func runtimeLabel(p Package) string {
 		return "Python"
 	case "go":
 		return "Go"
+	case "rust":
+		return "Rust"
 	}
 	if p.DisplayName != "" {
 		return p.DisplayName
@@ -69,6 +71,10 @@ func projectRuntimePackage(p Package) bool {
 
 func runtimeCLI(p Package) (string, error) {
 	entry := strings.ReplaceAll(p.Entry, "\\", "/")
+	// Older snapshots classified standalone installers as language runtimes.
+	if strings.EqualFold(filepath.Base(entry), "rustup-init.exe") || p.ID == "ruby-devkit" && strings.HasPrefix(strings.ToLower(filepath.Base(entry)), "rubyinstaller-devkit-") {
+		return "", invalid("此套件是安装器，请选择带命令行工具的语言运行时")
+	}
 	if entry == "" {
 		return "", invalid("没有命令行入口")
 	}
@@ -107,6 +113,9 @@ func runtimeDirectory(p Package) (string, error) {
 		return "", invalid("运行时未安装或安装路径无效")
 	}
 	root, err := filepath.EvalSymlinks(DisplayPath(p.Install.InstallPath))
+	if os.IsNotExist(err) {
+		return "", invalid("找不到安装目录，请重新安装该版本")
+	}
 	if err != nil {
 		return "", err
 	}
@@ -120,6 +129,9 @@ func runtimeDirectory(p Package) (string, error) {
 		return "", err
 	}
 	actual, err := filepath.EvalSymlinks(path)
+	if os.IsNotExist(err) {
+		return "", invalid("缺少命令行入口 " + filepath.ToSlash(entry) + "，请重新安装该版本")
+	}
 	if err != nil {
 		return "", err
 	}
@@ -131,11 +143,16 @@ func runtimeDirectory(p Package) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if !info.Mode().IsRegular() {
-		return "", invalid("运行时入口不是普通文件")
+	if !info.Mode().IsRegular() || info.Size() == 0 {
+		return "", invalid("运行时入口为空或不是普通文件")
 	}
 	if runtime.GOOS != "windows" && info.Mode().Perm()&0111 == 0 {
 		return "", invalid("运行时入口没有执行权限")
+	}
+	if p.ID == "rust" && strings.HasPrefix(p.Entry, "bin/rustc") {
+		if err := validateRustToolchain(root); err != nil {
+			return "", err
+		}
 	}
 	dir := filepath.Dir(actual)
 	separator := ':'
@@ -450,17 +467,25 @@ func (c *Core) runtimeProjectView(ctx context.Context, p *envProject, content []
 		v.Options = append(v.Options, *option)
 	}
 	sort.Slice(v.Options, func(i, j int) bool { return v.Options[i].ID < v.Options[j].ID })
-	rows, err := c.Store.db.QueryContext(ctx, "SELECT id,name,root_dir FROM sites WHERE id<>?", p.id)
+	rows, err := c.Store.db.QueryContext(ctx, "SELECT id,name,root_dir,runtime FROM sites WHERE id<>?", p.id)
 	if err != nil {
 		return v, err
 	}
 	for rows.Next() {
-		var id, name, root string
-		if err = rows.Scan(&id, &name, &root); err != nil {
+		var id, name, root, raw string
+		if err = rows.Scan(&id, &name, &root, &raw); err != nil {
 			rows.Close()
 			return v, err
 		}
-		other, err := filepath.EvalSymlinks(projectRoot(root))
+		var rt siteRuntime
+		if json.Unmarshal([]byte(raw), &rt) != nil || rt.Kind == "redirect" {
+			continue
+		}
+		dir := runtimeProjectRoot(root, rt)
+		if !filepath.IsAbs(dir) {
+			continue
+		}
+		other, err := filepath.EvalSymlinks(dir)
 		if err == nil {
 			rel, err := filepath.Rel(p.root.Name(), other)
 			if err == nil && rel == "." {

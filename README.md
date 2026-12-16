@@ -66,6 +66,12 @@ MySQL / MariaDB 页面可选择实例和数据库，搜索表与视图，展开�
 
 从站点打开「项目版本」也可以分别固定 Node.js、npm 和 pnpm。保存前会检查所选包管理器是否兼容 Node.js。项目终端依次使用 `.niceenv.json`、项目版本文件、站点应用或 PHP 版本、全局 PATH 选择。明确固定的版本优先；若全局 npm 不兼容项目的 Node.js，终端会提示并改用 Node 自带的 npm。
 
+## Rust 工具链
+
+Windows x64 和两种架构的 macOS 可在「套件」中安装 Rust 1.99.0 或 1.100.1。每个版本包含 `rustc`、`cargo` 和对应平台的标准库。选择版本后新开 NiceEnv 终端，运行 `rustc --version` 和 `cargo --version` 核对。生成可执行程序需要系统链接器：Windows 使用 Visual Studio C++ 构建工具，macOS 使用 Xcode 命令行工具。
+
+旧版下载的 `rustup-init.exe` 是独立安装器，不包含编译器。仍可从套件页卸载旧记录；需要由 NiceEnv 管理版本时请选择 Rust，而不是 rustup 安装器。
+
 ## Python 环境
 
 Windows 新安装使用 Python 官方 NuGet 包，提供 `python`、`python3`、`pip`、`pip3` 和 `venv`。旧的嵌入式 Python 仍沿用原安装入口，不自动替换。需要虚拟环境时可先安装另一个版本，再在站点或项目中切换。macOS 提供 Astral 的独立 CPython 3.13 和 3.14 构建。建议在项目终端执行 `python -m venv .venv`，再在虚拟环境中管理依赖。
@@ -597,7 +603,7 @@ Apache 的隐藏目录保护仅匹配站点文档根内部的目录，允许项�
 
 ## macOS 套件支持
 
-`manifest/packages.mac.json` 收录了 Node.js、npm、pnpm、Bun、Deno、Python、Go、Composer、
+`manifest/packages.mac.json` 收录了 Node.js、npm、pnpm、Bun、Deno、Python、Go、Rust、Composer、
 MySQL、MongoDB、MongoDB Database Tools、mongosh、mihomo、NATS、Mailpit、etcd 和 Caddy。
 具体版本按 Apple Silicon 或 Intel 架构筛选。Composer 需要本机已有可用的 PHP。
 

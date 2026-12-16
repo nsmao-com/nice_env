@@ -1,8 +1,116 @@
 {
-  "revision": 16,
+  "revision": 17,
   "updated": "2026-12-16",
   "note": "macOS 清单（arm64/x64）；已核对所列包的官方来源。新增 Intel 套件已核对实际 Mach-O 架构、入口及 SHA256，运行兼容性仍需对应 macOS 验证；MySQL 8.4.11 的官方构建要求 macOS 15。PHP/Nginx/Redis 尚无已验收的 macOS 二进制，候选源见 README「在 macOS 上构建」章节。",
   "packages": [
+    {
+      "id": "rust",
+      "version": "1.100.1",
+      "category": "runtime",
+      "displayName": "Rust 1.100.1",
+      "description": "Rust 编译器、Cargo 与当前平台标准库，使用系统链接器",
+      "os": [
+        "macos"
+      ],
+      "arch": [
+        "arm64"
+      ],
+      "kind": "targz",
+      "url": "https://static.rust-lang.org/dist/2026-11-27/rustc-1.100.1-aarch64-apple-darwin.tar.gz",
+      "sha256": "587b18cf659f0e559485c4cf37eae773bba70b416b6cb9d5a5ce54dcd128fd20",
+      "sizeBytes": 148460953,
+      "entry": "bin/rustc",
+      "homepage": "https://www.rust-lang.org",
+      "versionSource": {
+        "kind": "static"
+      },
+      "rustComponents": {
+        "date": "2026-11-27",
+        "cargoSha256": "38746e6966b59952ef65d26ecf0a43739674c0f66e9864b0c326259c9ddbb4b7",
+        "stdlibSha256": "ef8d90d82e0b10592f1408c5626be69db3b2f84d08cd2ad972d86393eb63df99"
+      }
+    },
+    {
+      "id": "rust",
+      "version": "1.100.1",
+      "category": "runtime",
+      "displayName": "Rust 1.100.1",
+      "description": "Rust 编译器、Cargo 与当前平台标准库，使用系统链接器",
+      "os": [
+        "macos"
+      ],
+      "arch": [
+        "x64"
+      ],
+      "kind": "targz",
+      "url": "https://static.rust-lang.org/dist/2026-11-27/rustc-1.100.1-x86_64-apple-darwin.tar.gz",
+      "sha256": "22deb5e9172f6760d08f13ecb38e845dd37a4aaaccb4818c22b5a2ea795609d0",
+      "sizeBytes": 168649856,
+      "entry": "bin/rustc",
+      "homepage": "https://www.rust-lang.org",
+      "versionSource": {
+        "kind": "static"
+      },
+      "rustComponents": {
+        "date": "2026-11-27",
+        "cargoSha256": "5ac3d039762ac3cddde7a672f5627af8b2208f14a8076c70cc71e0c41dc01f46",
+        "stdlibSha256": "fc1eb9cee40d8bd0a1752330f23ac6e57c250e9cedc6345b52eba0da3a655eac"
+      }
+    },
+    {
+      "id": "rust",
+      "version": "1.99.0",
+      "category": "runtime",
+      "displayName": "Rust 1.99.0",
+      "description": "Rust 编译器、Cargo 与当前平台标准库，使用系统链接器",
+      "os": [
+        "macos"
+      ],
+      "arch": [
+        "arm64"
+      ],
+      "kind": "targz",
+      "url": "https://static.rust-lang.org/dist/2026-10-01/rustc-1.99.0-aarch64-apple-darwin.tar.gz",
+      "sha256": "2f6b9c9cdc9c2e87ab2e27335e8bb0c4dbe4daea486e39030b66980058f74353",
+      "sizeBytes": 146913481,
+      "entry": "bin/rustc",
+      "homepage": "https://www.rust-lang.org",
+      "versionSource": {
+        "kind": "static"
+      },
+      "rustComponents": {
+        "date": "2026-10-01",
+        "cargoSha256": "318b85c276b43134102fb49bbb54bfd0757e5cce47a772461149aeab5adea2ab",
+        "stdlibSha256": "3589b3a6c6470d590aa5aa7fa1a4af0101103847761a5372a7300b0aa85699c6"
+      }
+    },
+    {
+      "id": "rust",
+      "version": "1.99.0",
+      "category": "runtime",
+      "displayName": "Rust 1.99.0",
+      "description": "Rust 编译器、Cargo 与当前平台标准库，使用系统链接器",
+      "os": [
+        "macos"
+      ],
+      "arch": [
+        "x64"
+      ],
+      "kind": "targz",
+      "url": "https://static.rust-lang.org/dist/2026-10-01/rustc-1.99.0-x86_64-apple-darwin.tar.gz",
+      "sha256": "4b909ba0153d4a67eb83a31ef11157b7c54e5c04a323d80e46436b778c18df52",
+      "sizeBytes": 167188872,
+      "entry": "bin/rustc",
+      "homepage": "https://www.rust-lang.org",
+      "versionSource": {
+        "kind": "static"
+      },
+      "rustComponents": {
+        "date": "2026-10-01",
+        "cargoSha256": "ec5bd1c782e5b9d58cfcafbc4131d19fd7ca2ec6b1a197f2fd1a1f953802a26a",
+        "stdlibSha256": "7321ff86554726b8ab7b0a5c0d9ba0a3e763824f5d09b0c997e36bd72b80fa06"
+      }
+    },
     {
       "id": "python",
       "version": "3.14.11",

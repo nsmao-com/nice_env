@@ -144,6 +144,26 @@ jobs:
             call('uninstall_package', {id: key});
             assert(!existsSync(installPath));
           }
+          const rustVersions = ['1.99.0', '1.100.1'];
+          const rustInstalls = new Map(rustVersions.map(version => [version, call('install_package', {id: `rust@${version}`})]));
+          for (const [version, {installPath}] of rustInstalls) {
+            assert(call('set_active_version', {id: 'rust', version}));
+            const bin = join(installPath, 'bin');
+            const entry = call('terminal_environment').entries.find(e => e.id === 'rust');
+            assert.equal(entry.version, version);
+            assert.equal(realpathSync(entry.binDir), realpathSync(bin));
+            const opts = {cwd: home, encoding: 'utf8', timeout: 60000};
+            for (const tool of ['rustc', 'cargo']) {
+              assert(execFileSync(join(bin, tool), ['--version'], opts).startsWith(`${tool} ${version} `));
+            }
+            const output = join(home, `Rust 中文 ${version}`);
+            execFileSync(join(bin, 'rustc'), ['-', '-o', output], {...opts, input: 'fn main() { println!("{}", vec![6, 7].iter().product::<i32>()); }'});
+            assert.equal(execFileSync(output, [], opts).trim(), '42');
+          }
+          for (const [version, {installPath}] of rustInstalls) {
+            call('uninstall_package', {id: `rust@${version}`});
+            assert(!existsSync(installPath));
+          }
           for (const [name, version, port] of [
             ['bun', '1.4.2'], ['deno', '2.9.7'], ['mailpit', '1.31.3', 38125],
             ['etcd', '3.7.2', 38279], ['caddy', '2.11.4', 38380],

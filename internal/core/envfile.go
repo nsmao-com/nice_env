@@ -488,19 +488,26 @@ func (c *Core) openProject(ctx context.Context, id string, databaseHint bool) (*
 	if err != nil {
 		return nil, err
 	}
-	var runtime struct {
-		Kind string `json:"kind"`
-	}
+	var runtime siteRuntime
 	if json.Unmarshal([]byte(p.runtime), &runtime) != nil {
 		return nil, invalid("站点运行时记录无效")
 	}
 	if runtime.Kind == "redirect" {
 		return nil, invalid("跳转站点没有项目环境文件")
 	}
-	if !filepath.IsAbs(p.siteRoot) {
+	var dir string
+	if databaseHint {
+		dir = projectRoot(DisplayPath(p.siteRoot))
+	} else {
+		dir = runtimeProjectRoot(p.siteRoot, runtime)
+	}
+	if !filepath.IsAbs(dir) {
 		return nil, invalid("项目目录必须为绝对路径")
 	}
-	actual, err := filepath.EvalSymlinks(projectRoot(DisplayPath(p.siteRoot)))
+	actual, err := filepath.EvalSymlinks(dir)
+	if os.IsNotExist(err) {
+		return nil, invalid("项目目录不存在，请检查站点根目录和应用工作目录")
+	}
 	if err != nil {
 		return nil, err
 	}

@@ -441,8 +441,18 @@ func (c *Core) validateSiteForTransfer(ctx context.Context, site *Site, importin
 		if total > 32768 {
 			return invalid("应用参数总长度超过 32 KiB")
 		}
-		if app.CWD != nil && (len(*app.CWD) > 4096 || strings.IndexFunc(string(*app.CWD), unicode.IsControl) >= 0) {
-			return invalid("应用工作目录无效")
+		if app.CWD != nil {
+			if len(*app.CWD) > 4096 || strings.IndexFunc(string(*app.CWD), unicode.IsControl) >= 0 {
+				return invalid("应用工作目录无效")
+			}
+			cwd := Path(DisplayPath(strings.TrimSpace(string(*app.CWD))))
+			if cwd == "" {
+				app.CWD = nil
+			} else if !importing && !filepath.IsAbs(string(cwd)) {
+				return invalid("应用工作目录必须为绝对路径")
+			} else {
+				app.CWD = &cwd
+			}
 		}
 		u, err := siteHTTPURL(*rt.ProxyTarget, true)
 		if err != nil {

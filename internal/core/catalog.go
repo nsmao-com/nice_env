@@ -144,6 +144,20 @@ func loadCatalog(home string) (Catalog, error) {
 	return result, nil
 }
 
+func installedSnapshot(dir, key string) map[string]any {
+	path := filepath.Join(dir, ".niceenv-package.json")
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > 1024*1024 {
+		return nil
+	}
+	data, err := os.ReadFile(path)
+	var snapshot map[string]any
+	if err != nil || json.Unmarshal(data, &snapshot) != nil || packageKey(snapshot) != key {
+		return nil
+	}
+	return snapshot
+}
+
 func (c *Core) registerCatalog() {
 	c.handle("list_packages", func(ctx context.Context, _ json.RawMessage) (any, error) { return c.packageViews(ctx) })
 	c.handle("set_active_version", func(ctx context.Context, data json.RawMessage) (any, error) {
@@ -164,10 +178,10 @@ func (c *Core) registerCatalog() {
 		if !safePart(args.ID) || !safePart(args.Version) {
 			return nil, invalid("套件或版本标识无效")
 		}
-		var selected string
-		err = c.Store.db.QueryRowContext(ctx, `SELECT version FROM installed
+		var selected, category, dir string
+		err = c.Store.db.QueryRowContext(ctx, `SELECT version,category,install_path FROM installed
 			WHERE id=? AND ltrim(version, 'vV')=? ORDER BY version=? DESC, version LIMIT 1`,
-			args.ID, canonicalVersion(args.Version), args.Version).Scan(&selected)
+			args.ID, canonicalVersion(args.Version), args.Version).Scan(&selected, &category, &dir)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, &AppError{Code: "PACKAGE_NOT_INSTALLED", Message: "该版本尚未安装，不能切换"}
 		}
@@ -182,6 +196,22 @@ func (c *Core) registerCatalog() {
 		c.services.mu.RUnlock()
 		if busy {
 			return nil, &AppError{Code: "SERVICE_BUSY", Message: "服务运行中，请停止后再切换版本"}
+		}
+		// Validate before persisting the choice, including when PATH sync is off.
+		p := Package{ID: args.ID, Version: selected, Category: category, Install: &Installation{Version: selected, InstallPath: dir}}
+		if projectRuntimePackage(p) {
+			packageID := args.ID + "@" + canonicalVersion(selected)
+			manifest := installedSnapshot(dir, packageID)
+			if manifest == nil {
+				manifest, err = c.findPackage(packageID)
+				if err != nil {
+					return nil, invalid("安装记录缺少入口信息，请重新安装 " + packageID)
+				}
+			}
+			p.Entry, _ = manifest["entry"].(string)
+			if _, err := runtimeDirectory(p); err != nil {
+				return nil, &AppError{Code: "TERMINAL_RUNTIME_UNAVAILABLE", Message: runtimeLabel(p) + " " + selected + " 无法切换：" + publicError(err).Message}
+			}
 		}
 		key := "active" + args.ID + "Version"
 		previous, existed, err := c.Store.setting(ctx, key)
@@ -242,15 +272,7 @@ func (c *Core) packageViews(ctx context.Context) ([]map[string]any, error) {
 		if active[id] == "" || newerVersion(version, active[id]) {
 			active[id] = version
 		}
-		path := filepath.Join(record["installPath"].(string), ".niceenv-package.json")
-		var snapshot map[string]any
-		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() && info.Size() <= 1024*1024 {
-			if data, err := os.ReadFile(path); err == nil {
-				if json.Unmarshal(data, &snapshot) != nil || packageKey(snapshot) != key {
-					snapshot = nil
-				}
-			}
-		}
+		snapshot := installedSnapshot(record["installPath"].(string), key)
 		index, found := indices[key]
 		if snapshot != nil {
 			if name, ok := snapshot["displayName"].(string); ok {

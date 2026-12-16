@@ -55,11 +55,8 @@ func builtinVersionSource(id string) versionSource {
 	if id == "dotnet-sdk8" {
 		kind = "dotnet"
 	}
-	if id == "rust" {
-		kind = "rustup"
-	}
 	switch id {
-	case "memcached", "consul", "composer", "gradle", "zig", "dotnet-sdk8", "flutter", "mongodb", "mysql", "mariadb", "postgresql", "apache", "tomcat", "elasticsearch", "neo4j", "rust", "node", "php", "go", "nginx", "python", "phpmyadmin":
+	case "memcached", "consul", "composer", "gradle", "zig", "dotnet-sdk8", "flutter", "mongodb", "mysql", "mariadb", "postgresql", "apache", "tomcat", "elasticsearch", "neo4j", "rustup", "node", "php", "go", "nginx", "python", "phpmyadmin":
 		source := versionSource{Kind: kind, MaxVersions: 200}
 		if id == "php" {
 			source.VersionFilter = `^(?:[7-9]|[1-9]\d+)\.`

@@ -174,6 +174,10 @@ func (w *archiveWriter) write(name string, size int64, mode os.FileMode, reader 
 	return nil
 }
 func extractPackage(ctx context.Context, archive, destination, kind, entry, sourceURL string) error {
+	return extractPackageTree(ctx, archive, destination, kind, entry, sourceURL, "")
+}
+
+func extractPackageTree(ctx context.Context, archive, destination, kind, entry, sourceURL, prefix string) error {
 	w := archiveWriter{ctx: ctx, root: destination}
 	switch kind {
 	case "sevenzip":
@@ -271,7 +275,21 @@ func extractPackage(ctx context.Context, archive, destination, kind, entry, sour
 			if err != nil {
 				return err
 			}
-			if header.Typeflag == tar.TypeSymlink && entry != "" {
+			if prefix != "" {
+				// Rust distributions wrap each component with a separate install
+				// script and metadata. Only unpack its relocatable payload.
+				name, ok := strings.CutPrefix(header.Name, prefix)
+				if !ok || name == "" || name == "manifest.in" {
+					w.files++
+					if w.files > maxArchiveFiles || header.Size < 0 || header.Size > maxExtractBytes-w.bytes {
+						return &AppError{Code: "ARCHIVE_LIMIT", Message: "压缩包展开体积或文件数量超过限制"}
+					}
+					w.bytes += header.Size
+					continue
+				}
+				header.Name = name
+			}
+			if header.Typeflag == tar.TypeSymlink && entry != "" && prefix == "" {
 				if err = w.queueLink(header.Name, header.Linkname); err != nil {
 					return err
 				}

@@ -11,11 +11,13 @@ import (
 	"errors"
 	"hash"
 	"io"
+	"io/fs"
 	"maps"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -28,6 +30,104 @@ type installTask struct {
 	cancel     context.CancelFunc
 	committing bool
 }
+
+type rustComponents struct {
+	Date   string `json:"date"`
+	Cargo  string `json:"cargoSha256"`
+	Stdlib string `json:"stdlibSha256"`
+}
+
+type installSpec struct {
+	Package
+	URL            string          `json:"url"`
+	Kind           string          `json:"kind"`
+	SHA256         string          `json:"sha256"`
+	SizeBytes      int64           `json:"sizeBytes"`
+	RustComponents *rustComponents `json:"rustComponents"`
+}
+
+func rustPlatform() (target, suffix string) {
+	switch runtime.GOOS + "/" + runtime.GOARCH {
+	case "windows/amd64":
+		return "x86_64-pc-windows-msvc", ".exe"
+	case "darwin/arm64":
+		return "aarch64-apple-darwin", ""
+	case "darwin/amd64":
+		return "x86_64-apple-darwin", ""
+	}
+	return "", ""
+}
+
+func (c *Core) prepareRustToolchain(ctx context.Context, key, request string, pkg installSpec, stage, prepared string) error {
+	target, suffix := rustPlatform()
+	if target == "" {
+		return invalid("当前系统没有可用的 Rust 工具链")
+	}
+	parts := pkg.RustComponents
+	if parts == nil || validHash(pkg.SHA256) == "" || validHash(parts.Cargo) == "" || validHash(parts.Stdlib) == "" {
+		return invalid("Rust 套件缺少编译器、Cargo 或标准库的校验值")
+	}
+	base := "https://static.rust-lang.org/dist/" + parts.Date + "/"
+	build := "-" + pkg.Version + "-" + target
+	if _, err := time.Parse("2006-01-02", parts.Date); err != nil || pkg.Entry != "bin/rustc"+suffix || pkg.URL != base+"rustc"+build+".tar.gz" {
+		return invalid("Rust 下载地址、版本或入口与当前平台不一致")
+	}
+	items := []struct{ name, payload, hash string }{
+		{"rustc", "rustc", pkg.SHA256}, {"cargo", "cargo", parts.Cargo}, {"rust-std", "rust-std-" + target, parts.Stdlib},
+	}
+	var received int64
+	for _, item := range items {
+		file := filepath.Join(stage, item.name)
+		address := base + item.name + build + ".tar.gz"
+		if err := c.downloadPart(ctx, key, request, address, item.hash, pkg.SizeBytes, file, received); err != nil {
+			return err
+		}
+		info, err := os.Stat(file)
+		if err != nil {
+			return err
+		}
+		received += info.Size()
+		c.installProgress(key, request, "downloading", received, pkg.SizeBytes, 0, "")
+	}
+	c.installProgress(key, request, "extracting", 0, 0, 0, "")
+	for _, item := range items {
+		folder := item.name + build
+		if err := extractPackageTree(ctx, filepath.Join(stage, item.name), prepared, "targz", pkg.Entry, base+folder+".tar.gz", folder+"/"+item.payload+"/"); err != nil {
+			return err
+		}
+	}
+	return validateRustToolchain(prepared)
+}
+
+func validateRustToolchain(dir string) error {
+	target, suffix := rustPlatform()
+	if target == "" {
+		return invalid("当前系统没有可用的 Rust 工具链")
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	for _, tool := range []string{"rustc", "cargo"} {
+		info, err := root.Lstat(filepath.Join("bin", tool+suffix))
+		if err != nil || !info.Mode().IsRegular() || info.Size() == 0 || suffix == "" && info.Mode().Perm()&0111 == 0 {
+			return invalid("Rust 工具链缺少可用的 " + tool + "，请重新安装该版本")
+		}
+	}
+	libs, err := fs.Glob(root.FS(), "lib/rustlib/"+target+"/lib/libstd-*.rlib")
+	if err != nil {
+		return err
+	}
+	for _, lib := range libs {
+		info, err := root.Lstat(filepath.FromSlash(lib))
+		if err == nil && info.Mode().IsRegular() && info.Size() > 0 {
+			return nil
+		}
+	}
+	return invalid("Rust 工具链缺少当前平台的标准库，请重新安装该版本")
+}
+
 type installManager struct {
 	mu      sync.Mutex
 	tasks   map[string]*installTask
@@ -156,13 +256,7 @@ func (c *Core) installPackage(parent context.Context, key, request string) (resu
 	if err != nil {
 		return nil, err
 	}
-	var pkg struct {
-		Package
-		URL       string `json:"url"`
-		Kind      string `json:"kind"`
-		SHA256    string `json:"sha256"`
-		SizeBytes int64  `json:"sizeBytes"`
-	}
+	var pkg installSpec
 	if err = json.Unmarshal(bytes, &pkg); err != nil {
 		return nil, err
 	}
@@ -261,7 +355,16 @@ func (c *Core) installPackage(parent context.Context, key, request string) (resu
 			return nil, err
 		}
 	}
-	if err = c.downloadPackage(ctx, key, request, pkg.URL, pkg.SHA256, pkg.SizeBytes, archive); err != nil {
+	prepared := filepath.Join(stage, "package")
+	if err = os.Mkdir(prepared, 0700); err != nil {
+		return nil, err
+	}
+	rustToolchain := pkg.ID == "rust" && pkg.Kind == "targz"
+	if rustToolchain {
+		if err = c.prepareRustToolchain(ctx, key, request, pkg, stage, prepared); err != nil {
+			return nil, err
+		}
+	} else if err = c.downloadPackage(ctx, key, request, pkg.URL, pkg.SHA256, pkg.SizeBytes, archive); err != nil {
 		var downloadErr *AppError
 		fallback := officialArchiveURL(pkg.ID, pkg.Version, pkg.URL)
 		if fallback == "" || !errors.As(err, &downloadErr) || downloadErr.Code != "DOWNLOAD_HTTP" {
@@ -289,13 +392,11 @@ func (c *Core) installPackage(parent context.Context, key, request string) (resu
 			return nil, err
 		}
 	}
-	prepared := filepath.Join(stage, "package")
-	if err = os.Mkdir(prepared, 0700); err != nil {
-		return nil, err
-	}
-	c.installProgress(key, request, "extracting", 0, 0, 0, "")
-	if err = extractPackage(ctx, archive, prepared, pkg.Kind, pkg.Entry, pkg.URL); err != nil {
-		return nil, err
+	if !rustToolchain {
+		c.installProgress(key, request, "extracting", 0, 0, 0, "")
+		if err = extractPackage(ctx, archive, prepared, pkg.Kind, pkg.Entry, pkg.URL); err != nil {
+			return nil, err
+		}
 	}
 	if pkg.ID == "npm" || pkg.ID == "pnpm" {
 		if err = prepareJSCLI(pkg.ID, pkg.Version, pkg.URL, pkg.Entry, prepared, false); err != nil {
@@ -397,6 +498,9 @@ func (c *Core) installPackage(parent context.Context, key, request string) (resu
 	}
 	for _, view := range views {
 		if view["id"] == pkg.ID && view["active"] == true && view["install"] != nil {
+			if rustToolchain && view["entry"] == "rustup-init.exe" {
+				continue
+			}
 			activeVersion, _ = view["version"].(string)
 			break
 		}
@@ -466,7 +570,11 @@ func officialArchiveURL(id, version, address string) string {
 }
 
 func (c *Core) downloadPackage(ctx context.Context, key, request, address, checksum string, expected int64, target string) error {
-	err := c.downloadPackageOnce(ctx, key, request, address, checksum, expected, target)
+	return c.downloadPart(ctx, key, request, address, checksum, expected, target, -1)
+}
+
+func (c *Core) downloadPart(ctx context.Context, key, request, address, checksum string, expected int64, target string, offset int64) error {
+	err := c.downloadPackageOnce(ctx, key, request, address, checksum, expected, target, offset)
 	var failure *AppError
 	if !errors.As(err, &failure) || (failure.Code != "DOWNLOAD_FAILED" && failure.Code != "DOWNLOAD_INTERRUPTED" && failure.Code != "DOWNLOAD_INCOMPLETE") {
 		return err
@@ -476,10 +584,10 @@ func (c *Core) downloadPackage(ctx context.Context, key, request, address, check
 		return ctx.Err()
 	case <-time.After(time.Second):
 	}
-	return c.downloadPackageOnce(ctx, key, request, address, checksum, expected, target)
+	return c.downloadPackageOnce(ctx, key, request, address, checksum, expected, target, offset)
 }
 
-func (c *Core) downloadPackageOnce(ctx context.Context, key, request, address, checksum string, expected int64, target string) error {
+func (c *Core) downloadPackageOnce(ctx context.Context, key, request, address, checksum string, expected int64, target string, offset int64) error {
 	u, err := url.Parse(address)
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
 		return invalid("下载地址必须是完整且不含凭据的 HTTPS URL")
@@ -532,7 +640,7 @@ func (c *Core) downloadPackageOnce(ctx context.Context, key, request, address, c
 		return &AppError{Code: "DOWNLOAD_HTML", Message: "下载地址返回了网页，未安装 " + key, Hint: "请刷新版本列表，选择上游仍提供的版本，或检查网络代理。"}
 	}
 	total := max(int64(0), response.ContentLength)
-	if total == 0 && expected > 0 {
+	if offset >= 0 || total == 0 && expected > 0 {
 		total = expected
 	}
 	file, err := os.OpenFile(target, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
@@ -577,7 +685,7 @@ func (c *Core) downloadPackageOnce(ctx context.Context, key, request, address, c
 			if time.Since(last) >= 200*time.Millisecond {
 				last = time.Now()
 				speed := int64(float64(received) / max(.001, time.Since(start).Seconds()))
-				c.installProgress(key, request, "downloading", received, total, speed, "")
+				c.installProgress(key, request, "downloading", max(offset, 0)+received, total, speed, "")
 			}
 		}
 		if errors.Is(readErr, io.EOF) {

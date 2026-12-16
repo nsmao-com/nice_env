@@ -1,7 +1,61 @@
 {
-  "revision": 53,
+  "revision": 54,
   "updated": "2026-12-16",
   "packages": [
+    {
+      "id": "rust",
+      "version": "1.100.1",
+      "category": "runtime",
+      "displayName": "Rust 1.100.1",
+      "description": "Rust 编译器、Cargo 与当前平台标准库，使用系统链接器",
+      "os": [
+        "windows"
+      ],
+      "arch": [
+        "x64"
+      ],
+      "kind": "targz",
+      "url": "https://static.rust-lang.org/dist/2026-11-27/rustc-1.100.1-x86_64-pc-windows-msvc.tar.gz",
+      "sha256": "a7b9a26622f73a766420dfda1537b9db46e8bb824f61cad5723e2084353bfc20",
+      "sizeBytes": 188884139,
+      "entry": "bin/rustc.exe",
+      "homepage": "https://www.rust-lang.org",
+      "versionSource": {
+        "kind": "static"
+      },
+      "rustComponents": {
+        "date": "2026-11-27",
+        "cargoSha256": "3c798b63cca76130374776b2d766aa54a12ce76f869b426e0e8eea333babf07c",
+        "stdlibSha256": "9c84d2c6d08edc061bb86653995dc371d15a2a698b6f7c2b2f05f8e4bc591dbb"
+      }
+    },
+    {
+      "id": "rust",
+      "version": "1.99.0",
+      "category": "runtime",
+      "displayName": "Rust 1.99.0",
+      "description": "Rust 编译器、Cargo 与当前平台标准库，使用系统链接器",
+      "os": [
+        "windows"
+      ],
+      "arch": [
+        "x64"
+      ],
+      "kind": "targz",
+      "url": "https://static.rust-lang.org/dist/2026-10-01/rustc-1.99.0-x86_64-pc-windows-msvc.tar.gz",
+      "sha256": "4d05087fd7786cceb9460f573df54d1c0511ff3aa121e8e8da346c325b9fc3f6",
+      "sizeBytes": 187094033,
+      "entry": "bin/rustc.exe",
+      "homepage": "https://www.rust-lang.org",
+      "versionSource": {
+        "kind": "static"
+      },
+      "rustComponents": {
+        "date": "2026-10-01",
+        "cargoSha256": "5e7c399c9bcc944791dcd6cb666eec826bfa8cd04e4b81b7790c030165927965",
+        "stdlibSha256": "0f755f2339d6fcb97da532cde33566350e9690398a0fdd06fba8fc281e0bd6dc"
+      }
+    },
     {
       "id": "mongosh",
       "version": "2.12.0",
@@ -2162,11 +2216,11 @@
       "note": "Windows 包为 .7z，NiceEnv 使用内置解压器处理，不需要额外安装 7-Zip。"
     },
     {
-      "id": "rust",
+      "id": "rustup",
       "version": "1.29.1",
-      "category": "runtime",
-      "displayName": "Rust (rustup)",
-      "description": "Rust 工具链引导器（静默安装 stable）",
+      "category": "tool",
+      "displayName": "rustup 安装器",
+      "description": "仅下载 rustup-init.exe，需手动运行。要在 NiceEnv 终端直接使用 rustc 和 Cargo，请选择 Rust。",
       "os": [
         "windows"
       ],
@@ -2241,9 +2295,9 @@
     {
       "id": "ruby-devkit",
       "version": "4.0.7-1",
-      "category": "runtime",
-      "displayName": "Ruby+Devkit",
-      "description": "Ruby 安装器（含 MSYS2 编译工具链，支持原生 gem）",
+      "category": "tool",
+      "displayName": "Ruby+Devkit 安装器",
+      "description": "仅下载带 MSYS2 编译工具链的安装器，需手动运行。要在 NiceEnv 终端直接使用 Ruby，请选择 Ruby。",
       "os": [
         "windows"
       ],
@@ -2256,7 +2310,7 @@
       "entry": "rubyinstaller-devkit-4.0.7-1-x64.exe",
       "homepage": "https://rubyinstaller.org",
       "sha256": "4eb2fb0c8e7ece557c82ce7cb0411bf53df439831b2a942227606173e32dadfc",
-      "note": "同 ruby：Windows 安装器为 7z/自解压 exe，暂无法在多版本间解压安装。"
+      "note": "此安装器不会加入 NiceEnv 终端的 PATH。"
     },
     {
       "id": "tomcat",
@@ -4849,11 +4903,11 @@
       }
     },
     {
-      "id": "rust",
+      "id": "rustup",
       "version": "1.28.1",
-      "category": "runtime",
-      "displayName": "rustup 1.28.1",
-      "description": "Rust 工具链安装器（rustup/cargo/rustc）",
+      "category": "tool",
+      "displayName": "rustup 安装器 1.28.1",
+      "description": "仅下载 rustup-init.exe，需手动运行。要在 NiceEnv 终端直接使用 rustc 和 Cargo，请选择 Rust。",
       "os": [
         "windows"
       ],
@@ -4868,11 +4922,11 @@
       "sha256": "7b83039a1b9305b0c50f23b2e2f03319b8d7859b28106e49ba82c06d81289df6"
     },
     {
-      "id": "rust",
+      "id": "rustup",
       "version": "1.27.1",
-      "category": "runtime",
-      "displayName": "rustup 1.27.1",
-      "description": "Rust 工具链安装器（rustup/cargo/rustc）",
+      "category": "tool",
+      "displayName": "rustup 安装器 1.27.1",
+      "description": "仅下载 rustup-init.exe，需手动运行。要在 NiceEnv 终端直接使用 rustc 和 Cargo，请选择 Rust。",
       "os": [
         "windows"
       ],

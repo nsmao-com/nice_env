@@ -71,6 +71,20 @@ func (c *Core) ensureSiteApplication(site Site) (*serviceEntry, error) {
 	c.services.entries[next.status.ID] = next
 	return next, nil
 }
+func applicationDirectory(root string, app *siteApplication) string {
+	if app != nil && app.CWD != nil && strings.TrimSpace(string(*app.CWD)) != "" {
+		return DisplayPath(strings.TrimSpace(string(*app.CWD)))
+	}
+	return DisplayPath(root)
+}
+
+func runtimeProjectRoot(root string, rt siteRuntime) string {
+	if rt.Application != nil && applicationRuntimeID(rt.Kind) != "" {
+		return applicationDirectory(root, rt.Application)
+	}
+	return projectRoot(DisplayPath(root))
+}
+
 func (c *Core) resolveSiteApplication(ctx context.Context, e *serviceEntry) (*resolvedService, error) {
 	site := *e.application
 	if err := c.validateSite(ctx, &site); err != nil {
@@ -109,14 +123,11 @@ func (c *Core) resolveSiteApplication(ctx context.Context, e *serviceEntry) (*re
 	if err != nil {
 		return nil, err
 	}
-	cwd := string(site.RootDir)
-	if app.CWD != nil && strings.TrimSpace(string(*app.CWD)) != "" {
-		cwd = string(*app.CWD)
-	}
+	cwd := applicationDirectory(string(site.RootDir), app)
 	if !filepath.IsAbs(cwd) {
 		return nil, invalid("应用工作目录必须为绝对路径")
 	}
-	cwd, err = filepath.EvalSymlinks(DisplayPath(cwd))
+	cwd, err = filepath.EvalSymlinks(cwd)
 	if err != nil {
 		return nil, err
 	}

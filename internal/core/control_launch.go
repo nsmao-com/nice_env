@@ -69,7 +69,7 @@ func EnsureDesktopController(ctx context.Context, home string) error {
 	if info, err := os.Stat(program); err != nil || !info.Mode().IsRegular() {
 		return &AppError{Code: "CONTROLLER_NOT_INSTALLED", Message: "找不到 NiceEnv 主程序，请将命令行工具与完整应用一起安装"}
 	}
-	command := exec.Command(program, "--niceenv-data-home", home, "--cli-owner")
+	command := exec.Command(program, "--niceenv-data-home", DisplayPath(home), "--cli-owner")
 	command.Dir = filepath.Dir(program)
 	process.ConfigureDetached(command)
 	if err = command.Start(); err != nil {

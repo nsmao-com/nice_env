@@ -22,7 +22,7 @@ import (
 	"niceenv/internal/process"
 )
 
-var version = "2.0.11-dev"
+var version = "2.0.12-dev"
 
 func main() {
 	if handled, err := process.RunConsoleHelper(os.Args[1:]); handled {
@@ -107,7 +107,7 @@ func main() {
 		Services:   []application.Service{application.NewServiceWithOptions(bridge, application.ServiceOptions{MarshalError: core.MarshalError})},
 		ShouldQuit: desktop.QuitGuard(bridge),
 		Assets:     application.AssetOptions{Handler: assets},
-		Windows:    application.WindowsOptions{WebviewUserDataPath: filepath.Join(home, "webview")},
+		Windows:    application.WindowsOptions{WebviewUserDataPath: core.DisplayPath(filepath.Join(home, "webview"))},
 		SingleInstance: &application.SingleInstanceOptions{UniqueID: fmt.Sprintf("com.niceenv.wails.%x", sha256.Sum256([]byte(identity))), OnSecondInstanceLaunch: func(data application.SecondInstanceData) {
 			if !slices.Contains(data.Args, "--cli-owner") {
 				desktop.ShowMainWindow(bridge)

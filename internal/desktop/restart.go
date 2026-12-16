@@ -34,7 +34,7 @@ func (b *Bridge) restart(ctx context.Context, target *string) error {
 	if err != nil {
 		return err
 	}
-	home := b.home
+	home := core.DisplayPath(b.home)
 	rollback := func() error { return nil }
 	if target != nil {
 		home = core.DisplayPath(*target)
@@ -56,7 +56,7 @@ func (b *Bridge) restart(ctx context.Context, target *string) error {
 		}
 	}
 	args := core.RestartArguments(os.Args[1:], home, os.Getpid())
-	args = append(args, "--restart-supervisor", "--restart-source", b.home)
+	args = append(args, "--restart-supervisor", "--restart-source", core.DisplayPath(b.home))
 	command := exec.Command(exe, args...)
 	command.Dir = filepath.Dir(exe)
 	command.Env = []string{}

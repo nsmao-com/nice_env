@@ -20,7 +20,7 @@ import {
   X,
 } from "lucide-react";
 import type { PackageView, ServiceStatus } from "@nsb/schema";
-import { cn, fmtBytes, fmtSpeed, fmtDuration, sameVersion } from "@/lib/utils";
+import { cn, fmtBytes, fmtSpeed, fmtDuration, formatAppVersion, sameVersion } from "@/lib/utils";
 import { useT } from "@/lib/store";
 import { serviceHasProcess, useInvalidate } from "@/lib/hooks";
 import { normalizeError, type AppErrorShape } from "@/lib/backend";
@@ -279,7 +279,7 @@ export function InstallDialog({
                     : `${t("install.title")} · ${target?.displayName ?? ""}`}
               </DialogTitle>
               <DialogDescription className="mt-1 flex flex-wrap items-center gap-x-2 text-[12px]">
-                <span className="font-mono [overflow-wrap:anywhere]">{displayVersion ? `v${displayVersion}` : t("install.automaticVersion")}</span>
+                <span className="font-mono [overflow-wrap:anywhere]">{displayVersion ? formatAppVersion(displayVersion) : t("install.automaticVersion")}</span>
                 {target?.sizeBytes ? (
                   <>
                     <span className="text-faint">·</span>

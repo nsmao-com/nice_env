@@ -106,7 +106,8 @@ func planNginxMove(ctx context.Context, root string, rebase dataPathRebase, over
 				return nil, invalid("Nginx 相对引用超出数据目录，请改为明确的绝对路径：" + value)
 			}
 		}
-		path = toCopy(path)
+		// The Windows extended path prefix is not part of the include pattern.
+		path = DisplayPath(toCopy(path))
 		paths := []string{path}
 		if glob && strings.ContainsAny(path, "*?[") {
 			// Go's bracket and escape matching is not identical to native nginx

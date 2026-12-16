@@ -90,6 +90,9 @@ func (c *Core) readVersionCache(ctx context.Context, key, id string, source vers
 	if id == "mongodb" && runtime.GOOS == "darwin" {
 		for index, item := range out.Remote {
 			out.Remote[index].Kind = archiveKind(item.URL)
+			if entry, _ := macMongoEntries(item.URL, item.Version); entry != "" {
+				out.Remote[index].Entry = entry
+			}
 		}
 	}
 	if id == "npm" || id == "pnpm" {
@@ -257,6 +260,30 @@ func renderVersionEntry(template map[string]any, source versionSource, version s
 	}
 	return strings.ReplaceAll(entry, "{version}", version)
 }
+
+// MongoDB uses arm64 in the download URL but aarch64 inside the macOS tarball.
+// Both single and double separators occur even within the 8.0 release line.
+func macMongoEntries(address, version string) (string, string) {
+	if !safePart(version) {
+		return "", ""
+	}
+	for _, arch := range []string{"arm64", "x86_64"} {
+		if address != "https://fastdl.mongodb.org/osx/mongodb-macos-"+arch+"-"+version+".tgz" {
+			continue
+		}
+		if arch == "arm64" {
+			arch = "aarch64"
+		}
+		prefix := "mongodb-macos-" + arch + "-"
+		suffix := version + "/bin/mongod"
+		if strings.HasPrefix(version, "7.") {
+			return prefix + suffix, prefix + "-" + suffix
+		}
+		return prefix + "-" + suffix, prefix + suffix
+	}
+	return "", ""
+}
+
 func archiveKind(address string) string {
 	if u, err := url.Parse(address); err == nil {
 		address = u.Path
@@ -372,6 +399,9 @@ func (c *Core) resolveInstallPackage(ctx context.Context, key string) (map[strin
 			return nil, err
 		}
 		entry["version"] = remote.Version
+		if name, ok := template["displayName"].(string); ok {
+			entry["displayName"] = packageLabel(name, remote.Version)
+		}
 		entry["url"] = remote.URL
 		entry["sha256"] = remote.SHA256
 		entry["sizeBytes"] = remote.SizeBytes

@@ -1,6 +1,6 @@
 {
-  "revision": 49,
-  "updated": "2026-10-30",
+  "revision": 50,
+  "updated": "2026-12-16",
   "packages": [
     {
       "id": "mongosh",
@@ -137,7 +137,7 @@
       "kind": "archive",
       "url": "https://files.phpmyadmin.net/phpMyAdmin/5.2.3/phpMyAdmin-5.2.3-all-languages.zip",
       "sha256": "2d2e13c735366d318425c78e4ee2cc8fc648d77faba3ddea2cd516e43885733f",
-      "sizeBytes": 0,
+      "sizeBytes": 16431330,
       "entry": "phpMyAdmin-5.2.3-all-languages/index.php",
       "requires": [
         "php"
@@ -159,8 +159,8 @@
       "kind": "archive",
       "url": "https://cdn.mysql.com/archives/mysql-8.2/mysql-8.2.0-winx64.zip",
       "mirrors": [],
-      "sha256": "",
-      "sizeBytes": 0,
+      "sha256": "101baed484879f206ae26a8db552fe239c5e47efa6d7f2c77d574b2a26305a24",
+      "sizeBytes": 253207909,
       "entry": "mysql-8.2.0-winx64/bin/mysqld.exe",
       "defaultPort": 23306,
       "run": {
@@ -634,7 +634,7 @@
       "kind": "archive",
       "url": "https://fastdl.mongodb.org/windows/mongodb-windows-x86_64-9.0.2.zip",
       "sha256": "2cabba2e80b90bcd1c1096845711975199104148c849a007984cb3ee4d237406",
-      "sizeBytes": 0,
+      "sizeBytes": 987903779,
       "entry": "mongodb-win32-x86_64-windows-9.0.2/bin/mongod.exe",
       "homepage": "https://www.mongodb.com",
       "defaultPort": 28017,
@@ -1161,10 +1161,10 @@
       ],
       "kind": "archive",
       "url": "https://github.com/php/frankenphp/releases/download/v1.12.7/frankenphp-windows-x86_64.zip",
-      "sizeBytes": 59435733,
+      "sizeBytes": 59435997,
       "entry": "frankenphp.exe",
       "homepage": "https://frankenphp.dev",
-      "sha256": "c301e350ca95823f392c5e10bf06e3a1220f9b22c1df0f8b8a42f8f9da46a145",
+      "sha256": "2702c856da06a49e5b05c0392ac841fd42496d45fff773926fb81db6735cba0f",
       "defaultPort": 8080,
       "run": {
         "args": [
@@ -2530,7 +2530,7 @@
       "id": "qdrant",
       "version": "v1.19.0",
       "category": "database",
-      "displayName": "Qdrant vv1.19.0",
+      "displayName": "Qdrant v1.19.0",
       "description": "向量数据库（原生 Windows 构建）",
       "os": [
         "windows"
@@ -2564,7 +2564,7 @@
       "id": "qdrant",
       "version": "v1.18.3",
       "category": "database",
-      "displayName": "Qdrant vv1.18.3",
+      "displayName": "Qdrant v1.18.3",
       "description": "向量数据库（原生 Windows 构建）",
       "os": [
         "windows"
@@ -2598,7 +2598,7 @@
       "id": "qdrant",
       "version": "v1.18.2",
       "category": "database",
-      "displayName": "Qdrant vv1.18.2",
+      "displayName": "Qdrant v1.18.2",
       "description": "向量数据库（原生 Windows 构建）",
       "os": [
         "windows"
@@ -2784,7 +2784,7 @@
       "id": "mailpit",
       "version": "v1.31.2",
       "category": "mail",
-      "displayName": "Mailpit vv1.31.2",
+      "displayName": "Mailpit v1.31.2",
       "description": "本地邮件捕获（SMTP + Web UI，开发期收信调试）",
       "os": [
         "windows"
@@ -2817,7 +2817,7 @@
       "id": "mailpit",
       "version": "v1.31.0",
       "category": "mail",
-      "displayName": "Mailpit vv1.31.0",
+      "displayName": "Mailpit v1.31.0",
       "description": "本地邮件捕获（SMTP + Web UI，开发期收信调试）",
       "os": [
         "windows"
@@ -2850,7 +2850,7 @@
       "id": "mailpit",
       "version": "v1.30.7",
       "category": "mail",
-      "displayName": "Mailpit vv1.30.7",
+      "displayName": "Mailpit v1.30.7",
       "description": "本地邮件捕获（SMTP + Web UI，开发期收信调试）",
       "os": [
         "windows"
@@ -2883,7 +2883,7 @@
       "id": "mailpit",
       "version": "v1.30.6",
       "category": "mail",
-      "displayName": "Mailpit vv1.30.6",
+      "displayName": "Mailpit v1.30.6",
       "description": "本地邮件捕获（SMTP + Web UI，开发期收信调试）",
       "os": [
         "windows"
@@ -4203,7 +4203,7 @@
       "id": "meilisearch",
       "version": "v1.53.1",
       "category": "search",
-      "displayName": "Meilisearch vv1.53.1",
+      "displayName": "Meilisearch v1.53.1",
       "description": "轻量全文搜索引擎（开箱即用，支持中文需配置分词）",
       "os": [
         "windows"
@@ -4234,7 +4234,7 @@
       "id": "meilisearch",
       "version": "v1.53.0",
       "category": "search",
-      "displayName": "Meilisearch vv1.53.0",
+      "displayName": "Meilisearch v1.53.0",
       "description": "轻量全文搜索引擎（开箱即用，支持中文需配置分词）",
       "os": [
         "windows"
@@ -4265,7 +4265,7 @@
       "id": "meilisearch",
       "version": "v1.52.3",
       "category": "search",
-      "displayName": "Meilisearch vv1.52.3",
+      "displayName": "Meilisearch v1.52.3",
       "description": "轻量全文搜索引擎（开箱即用，支持中文需配置分词）",
       "os": [
         "windows"
@@ -4296,7 +4296,7 @@
       "id": "meilisearch",
       "version": "v1.52.2",
       "category": "search",
-      "displayName": "Meilisearch vv1.52.2",
+      "displayName": "Meilisearch v1.52.2",
       "description": "轻量全文搜索引擎（开箱即用，支持中文需配置分词）",
       "os": [
         "windows"
@@ -4327,7 +4327,7 @@
       "id": "zincsearch",
       "version": "v1.0.0-beta3",
       "category": "search",
-      "displayName": "ZincSearch vv1.0.0-beta3",
+      "displayName": "ZincSearch v1.0.0-beta3",
       "description": "轻量搜索引擎（Elasticsearch 的轻量替代）",
       "os": [
         "windows"
@@ -4358,7 +4358,7 @@
       "id": "zincsearch",
       "version": "v1.0.0-beta2",
       "category": "search",
-      "displayName": "ZincSearch vv1.0.0-beta2",
+      "displayName": "ZincSearch v1.0.0-beta2",
       "description": "轻量搜索引擎（Elasticsearch 的轻量替代）",
       "os": [
         "windows"
@@ -4389,7 +4389,7 @@
       "id": "zincsearch",
       "version": "v1.0.0-beta1",
       "category": "search",
-      "displayName": "ZincSearch vv1.0.0-beta1",
+      "displayName": "ZincSearch v1.0.0-beta1",
       "description": "轻量搜索引擎（Elasticsearch 的轻量替代）",
       "os": [
         "windows"
@@ -4625,9 +4625,9 @@
     },
     {
       "id": "apache",
-      "version": "2.4.68",
+      "version": "2.4.72",
       "category": "web-server",
-      "displayName": "Apache 2.4.68",
+      "displayName": "Apache 2.4.72",
       "description": "Apache HTTP Server（ApacheLounge VS18 构建），与 Nginx 并存",
       "os": [
         "windows"
@@ -4636,9 +4636,9 @@
         "x64"
       ],
       "kind": "archive",
-      "url": "https://www.apachelounge.com/download/VS18/binaries/httpd-2.4.68-260920-Win64-VS18.zip",
-      "sha256": "f6dcf17d08aa32721ae418cd818c157e4c521c9e889b758646fb64287f1d56e3",
-      "sizeBytes": 14560618,
+      "url": "https://www.apachelounge.com/download/VS18/binaries/httpd-2.4.72-261209-Win64-VS18.zip",
+      "sha256": "12940ba85884332b3cbf6c0e3b03dd74819087df6bc42032b4105b7d847c61a2",
+      "sizeBytes": 14809387,
       "entry": "Apache24/bin/httpd.exe",
       "homepage": "https://www.apachelounge.com",
       "defaultPort": 8180,
@@ -5157,6 +5157,7 @@
       ],
       "kind": "binary",
       "url": "https://getcomposer.org/download/2.10.3/composer.phar",
+      "sha256": "7a2d379d5b8ffdaa028580ef26494c36d2feef4b178d3dd1473a4dbc5e17c8d6",
       "sizeBytes": 3642137,
       "entry": "composer.phar",
       "depends": [
@@ -5354,6 +5355,7 @@
       ],
       "kind": "archive",
       "url": "https://dist.neo4j.org/neo4j-community-2026.09.0-windows.zip",
+      "sha256": "020929aded4ba31a3b111918f4a4c85aa4dfb55a866d4bb8f6e593878335626e",
       "sizeBytes": 274827729,
       "entry": "neo4j-community-2026.09.0/bin/neo4j.bat",
       "homepage": "https://neo4j.com",
@@ -5548,6 +5550,7 @@
       ],
       "kind": "archive",
       "url": "https://sbp.enterprisedb.com/getfile.jsp?fileid=1260566",
+      "sha256": "1df55002afe95b945d934c078b13e82c1603fa546731e511d068aa983b4ead28",
       "sizeBytes": 382815572,
       "entry": "pgsql/bin/pg_ctl.exe",
       "homepage": "https://www.postgresql.org",
@@ -5724,6 +5727,7 @@
       ],
       "kind": "archive",
       "url": "https://github.com/tporadowski/redis/releases/download/v5.0.14.1/Redis-x64-5.0.14.1.zip",
+      "sha256": "018ea18a35876383cbb5f4cd0258adfc87747cf9d619bce1cf73a2e36f720ccf",
       "sizeBytes": 12617669,
       "entry": "redis-server.exe",
       "defaultPort": 26379,
@@ -5749,6 +5753,7 @@
       ],
       "kind": "archive",
       "url": "https://www.python.org/ftp/python/3.14.7/python-3.14.7-embed-amd64.zip",
+      "sha256": "d297e5ff019966817ad8502465176139f2d3d840fa4ed84b13bed399a6ab1f15",
       "sizeBytes": 12673227,
       "entry": "python.exe",
       "homepage": "https://www.python.org"
@@ -5768,6 +5773,7 @@
       ],
       "kind": "archive",
       "url": "https://cdn.mysql.com/Downloads/MySQL-26.7/mysql-26.7.0-winx64.zip",
+      "sha256": "e8d5b08f0d430555497679fa713a9649953ea067f952708a74cdcdf34f8e4b7d",
       "sizeBytes": 346094875,
       "entry": "mysql-26.7.0-winx64/bin/mysqld.exe",
       "defaultPort": 23306,
@@ -5792,6 +5798,7 @@
       ],
       "kind": "archive",
       "url": "https://cdn.mysql.com/Downloads/MySQL-9.7/mysql-9.7.2-winx64.zip",
+      "sha256": "5592ea38e53edd67f5baa68303e7fcf2f0a40fc08978fdb4a7b0c38d12baea17",
       "sizeBytes": 342737674,
       "entry": "mysql-9.7.2-winx64/bin/mysqld.exe",
       "defaultPort": 23306,
@@ -5816,6 +5823,7 @@
       ],
       "kind": "archive",
       "url": "https://cdn.mysql.com/Downloads/MySQL-8.4/mysql-8.4.11-winx64.zip",
+      "sha256": "a492371d687d2bab088b0062581144a0044b8964baefdf4faa579292b423d25c",
       "sizeBytes": 281191914,
       "entry": "mysql-8.4.11-winx64/bin/mysqld.exe",
       "defaultPort": 23306,

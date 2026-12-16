@@ -85,8 +85,7 @@ func (c *Core) reconcilePackages(ctx context.Context) (any, error) {
 			if err != nil {
 				continue
 			}
-			rel, err := filepath.Rel(root, resolved)
-			if err != nil || !filepath.IsLocal(rel) {
+			if !pathWithin(root, resolved) {
 				continue
 			}
 			key := pkg.ID + "@" + pkg.Version

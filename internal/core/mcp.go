@@ -345,7 +345,7 @@ func (c *Core) checkMCPConnection(ctx context.Context, _ json.RawMessage) (any, 
 	}
 	defer readOut.Close()
 	defer writeOut.Close()
-	child, err := process.Start(ctx, process.Spec{Program: exe, Args: []string{"--mcp", "--niceenv-data-home", c.Home}, Stdin: readIn, Stdout: writeOut, Stderr: process.NewLimitedBuffer(4096)})
+	child, err := process.Start(ctx, process.Spec{Program: exe, Args: []string{"--mcp", "--niceenv-data-home", DisplayPath(c.Home)}, Stdin: readIn, Stdout: writeOut, Stderr: process.NewLimitedBuffer(4096)})
 	if err != nil {
 		return nil, err
 	}

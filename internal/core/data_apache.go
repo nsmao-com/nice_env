@@ -123,7 +123,7 @@ func planApacheMove(ctx context.Context, root string, rebase dataPathRebase, ove
 					}
 					value = filepath.Join(serverRoot, value)
 				}
-				value = toCopy(value)
+				value = DisplayPath(toCopy(value))
 				paths := []string{value}
 				if include && strings.ContainsAny(value, "*?[") {
 					if strings.Contains(value, "[") {

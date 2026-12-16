@@ -18,6 +18,19 @@ import (
 
 const manifestLimit = 8 * 1024 * 1024
 
+func readManifestLayer(path string) (Catalog, bool) {
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > manifestLimit {
+		return Catalog{}, false
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return Catalog{}, false
+	}
+	layer, err := parseRemoteManifest(data)
+	return layer, err == nil
+}
+
 func parseRemoteManifest(data []byte) (Catalog, error) {
 	var catalog Catalog
 	if len(data) > manifestLimit || json.Unmarshal(data, &catalog) != nil || catalog.Revision < 0 || catalog.Packages == nil || len(catalog.Packages) > 10000 {
@@ -27,7 +40,7 @@ func parseRemoteManifest(data []byte) (Catalog, error) {
 	for _, entry := range catalog.Packages {
 		id, _ := entry["id"].(string)
 		version, _ := entry["version"].(string)
-		if !safePart(id) || !safePart(version) || compatible(entry) && seen[packageKey(entry)] {
+		if !safePart(id) || !safePart(version) || canonicalVersion(version) == "" || compatible(entry) && seen[packageKey(entry)] {
 			return catalog, invalid("套件标识或版本无效，或清单存在重复条目")
 		}
 		if compatible(entry) {
@@ -63,6 +76,9 @@ func parseRemoteManifest(data []byte) (Catalog, error) {
 		size, ok := entry["sizeBytes"].(float64)
 		if !ok || size < 0 || size != float64(int64(size)) {
 			return catalog, invalid("套件大小无效")
+		}
+		if digest, exists := entry["sha256"]; exists && digest != "" && validHash(digest) == "" {
+			return catalog, invalid("套件 " + id + " 的 SHA-256 校验值无效")
 		}
 		if _, err := relativePath(filepath.Join(os.TempDir(), "niceenv-manifest"), entry["entry"].(string)); err != nil {
 			return catalog, err
@@ -202,19 +218,10 @@ func (c *Core) registerRemoteManifest() {
 			if err = ctx.Err(); err != nil {
 				return nil, err
 			}
-			valid := false
-			if info, e := os.Lstat(path); e == nil && info.Mode().IsRegular() && info.Size() <= manifestLimit {
-				if data, e := os.ReadFile(path); e == nil {
-					_, e = parseRemoteManifest(data)
-					valid = e == nil
-				}
-			}
+			_, valid := readManifestLayer(path)
 			modules = append(modules, map[string]any{"file": filepath.Base(path), "valid": valid})
 		}
-		info, err := os.Lstat(filepath.Join(c.Home, "etc", "manifest.json"))
-		if err != nil && !os.IsNotExist(err) {
-			return nil, err
-		}
-		return map[string]any{"bundledRevision": bundled.Revision, "bundledPackages": len(bundled.Packages), "effectiveRevision": c.catalog.Revision, "effectivePackages": len(c.catalog.Packages), "remoteActive": err == nil && info.Mode().IsRegular(), "userModules": modules}, nil
+		_, active := readManifestLayer(filepath.Join(c.Home, "etc", "manifest.json"))
+		return map[string]any{"bundledRevision": bundled.Revision, "bundledPackages": len(bundled.Packages), "effectiveRevision": c.catalog.Revision, "effectivePackages": len(c.catalog.Packages), "remoteActive": active, "userModules": modules}, nil
 	})
 }

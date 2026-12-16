@@ -254,6 +254,11 @@ func fetchOtherVersions(ctx context.Context, template map[string]any, source ver
 				}
 				item := add(version, address)
 				item.SHA256 = hash
+				if source.Kind == "mongodb" && runtime.GOOS == "darwin" {
+					if entry, _ := macMongoEntries(address, version); entry != "" {
+						item.Entry = entry
+					}
+				}
 			}
 		}
 	case "mariadb":

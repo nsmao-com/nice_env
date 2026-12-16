@@ -1,6 +1,6 @@
 {
-  "revision": 13,
-  "updated": "2026-10-30",
+  "revision": 14,
+  "updated": "2026-12-16",
   "note": "macOS 清单（arm64/x64）；已核对所列包的官方来源。新增 Intel 套件已核对实际 Mach-O 架构、入口及 SHA256，运行兼容性仍需对应 macOS 验证；MySQL 8.4.11 的官方构建要求 macOS 15。PHP/Nginx/Redis 尚无已验收的 macOS 二进制，候选源见 README「在 macOS 上构建」章节。",
   "packages": [
     {
@@ -215,8 +215,8 @@
       "kind": "targz",
       "url": "https://cdn.mysql.com/archives/mysql-8.2/mysql-8.2.0-macos13-arm64.tar.gz",
       "mirrors": [],
-      "sha256": "",
-      "sizeBytes": 0,
+      "sha256": "b227a99034f7e3c015b2a9fd894216c8140ada58959721e130d4980bc10bcce4",
+      "sizeBytes": 189162922,
       "entry": "mysql-8.2.0-macos13-arm64/bin/mysqld",
       "defaultPort": 23306,
       "run": {
@@ -243,8 +243,8 @@
       "mirrors": [
         "https://mirrors.tuna.tsinghua.edu.cn/mysql/downloads/MySQL-8.0/mysql-8.0.46-macos15-arm64.tar.gz"
       ],
-      "sha256": "0",
-      "sizeBytes": 150000000,
+      "sha256": "6ca4a361a45f5019fbf6d500997986b4aaf6f0e30ff9c41179d1e8ecd635f3db",
+      "sizeBytes": 172353282,
       "entry": "mysql-8.0.46-macos15-arm64/bin/mysqld",
       "defaultPort": 23306,
       "run": {
@@ -354,8 +354,8 @@
       "kind": "targz",
       "url": "https://fastdl.mongodb.org/osx/mongodb-macos-arm64-9.0.2.tgz",
       "sha256": "9a30e942877445dc143d83671eba6cda2ec93a99160c8a8de57595853dc76de3",
-      "sizeBytes": 0,
-      "entry": "mongodb-macos-arm64-9.0.2/bin/mongod",
+      "sizeBytes": 172294873,
+      "entry": "mongodb-macos-aarch64--9.0.2/bin/mongod",
       "defaultPort": 28017,
       "run": {
         "args": [
@@ -387,7 +387,7 @@
       "url": "https://fastdl.mongodb.org/osx/mongodb-macos-arm64-8.0.4.tgz",
       "sha256": "219e3b3d7b31c049ff7bcf7470d38eff704e56df2ac18d4df78425e2985ccf58",
       "sizeBytes": 82223795,
-      "entry": "mongodb-macos-arm64-8.0.4/bin/mongod",
+      "entry": "mongodb-macos-aarch64-8.0.4/bin/mongod",
       "defaultPort": 28017,
       "run": {
         "args": [
@@ -512,7 +512,7 @@
       "url": "https://fastdl.mongodb.org/osx/mongodb-macos-arm64-7.0.24.tgz",
       "sha256": "31854a6632332ac5fbac2b601ee46ca5af2937a84caa70b18c0d8436ce982c1f",
       "sizeBytes": 69447167,
-      "entry": "mongodb-macos-arm64-7.0.24/bin/mongod",
+      "entry": "mongodb-macos-aarch64-7.0.24/bin/mongod",
       "homepage": "https://www.mongodb.com",
       "defaultPort": 28017,
       "run": {
@@ -580,6 +580,7 @@
       ],
       "kind": "binary",
       "url": "https://getcomposer.org/download/2.10.3/composer.phar",
+      "sha256": "7a2d379d5b8ffdaa028580ef26494c36d2feef4b178d3dd1473a4dbc5e17c8d6",
       "sizeBytes": 3642137,
       "entry": "composer.phar",
       "depends": [
@@ -710,8 +711,8 @@
       ],
       "kind": "targz",
       "url": "https://fastdl.mongodb.org/osx/mongodb-macos-arm64-8.3.11.tgz",
-      "sizeBytes": 0,
-      "entry": "mongodb-macos-arm64-8.3.11/bin/mongod",
+      "sizeBytes": 89005510,
+      "entry": "mongodb-macos-aarch64--8.3.11/bin/mongod",
       "defaultPort": 28017,
       "run": {
         "args": [
@@ -742,7 +743,8 @@
       ],
       "kind": "targz",
       "url": "https://cdn.mysql.com/Downloads/MySQL-26.7/mysql-26.7.0-macos15-arm64.tar.gz",
-      "sizeBytes": 0,
+      "sha256": "57fb68a4b566823ce588cee7a32feabb3970d1a8622a0c3a7ca37c1ca56610da",
+      "sizeBytes": 178443299,
       "entry": "mysql-26.7.0-macos15-arm64/bin/mysqld",
       "defaultPort": 23306,
       "run": {
@@ -766,7 +768,8 @@
       ],
       "kind": "targz",
       "url": "https://cdn.mysql.com/Downloads/MySQL-9.7/mysql-9.7.2-macos15-arm64.tar.gz",
-      "sizeBytes": 0,
+      "sha256": "78bd464c0ff6aacee0a19d12bceff45bd57c62813c3e606b72fab2703d3867a6",
+      "sizeBytes": 177169946,
       "entry": "mysql-9.7.2-macos15-arm64/bin/mysqld",
       "defaultPort": 23306,
       "run": {
@@ -790,7 +793,8 @@
       ],
       "kind": "targz",
       "url": "https://cdn.mysql.com/Downloads/MySQL-8.4/mysql-8.4.11-macos15-arm64.tar.gz",
-      "sizeBytes": 0,
+      "sha256": "b96e00493bc3499b9ffd7f08d65c5d64933af0383a8287d9873b64f94c2d6009",
+      "sizeBytes": 167977240,
       "entry": "mysql-8.4.11-macos15-arm64/bin/mysqld",
       "defaultPort": 23306,
       "run": {
@@ -840,7 +844,7 @@
       "kind": "targz",
       "url": "https://fastdl.mongodb.org/osx/mongodb-macos-x86_64-8.3.11.tgz",
       "sizeBytes": 97291515,
-      "entry": "mongodb-macos-x86_64-8.3.11/bin/mongod",
+      "entry": "mongodb-macos-x86_64--8.3.11/bin/mongod",
       "defaultPort": 28017,
       "run": {
         "args": [
@@ -956,6 +960,7 @@
       ],
       "kind": "binary",
       "url": "https://getcomposer.org/download/2.10.3/composer.phar",
+      "sha256": "7a2d379d5b8ffdaa028580ef26494c36d2feef4b178d3dd1473a4dbc5e17c8d6",
       "sizeBytes": 3642137,
       "entry": "composer.phar",
       "depends": [

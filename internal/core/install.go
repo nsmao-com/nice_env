@@ -1,6 +1,7 @@
 package core
 
 import (
+	"bufio"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -298,6 +299,27 @@ func (c *Core) installPackage(parent context.Context, key, request string) (resu
 			return nil, err
 		}
 	}
+	if pkg.ID == "mongodb" && pkg.Kind == "targz" {
+		first, second := macMongoEntries(pkg.URL, pkg.Version)
+		for _, candidate := range []string{first, second} {
+			if candidate == "" {
+				break
+			}
+			if info, statErr := os.Lstat(filepath.Join(prepared, candidate)); statErr == nil && info.Mode().IsRegular() {
+				if pkg.Entry == candidate {
+					break
+				}
+				pkg.Entry = candidate
+				entry = maps.Clone(entry)
+				entry["entry"] = candidate
+				bytes, err = json.Marshal(entry)
+				if err != nil {
+					return nil, err
+				}
+				break
+			}
+		}
+	}
 	program, err := relativePath(prepared, pkg.Entry)
 	if err != nil {
 		return nil, err
@@ -431,6 +453,20 @@ func officialArchiveURL(id, version, address string) string {
 }
 
 func (c *Core) downloadPackage(ctx context.Context, key, request, address, checksum string, expected int64, target string) error {
+	err := c.downloadPackageOnce(ctx, key, request, address, checksum, expected, target)
+	var failure *AppError
+	if !errors.As(err, &failure) || (failure.Code != "DOWNLOAD_FAILED" && failure.Code != "DOWNLOAD_INTERRUPTED" && failure.Code != "DOWNLOAD_INCOMPLETE") {
+		return err
+	}
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(time.Second):
+	}
+	return c.downloadPackageOnce(ctx, key, request, address, checksum, expected, target)
+}
+
+func (c *Core) downloadPackageOnce(ctx context.Context, key, request, address, checksum string, expected int64, target string) error {
 	u, err := url.Parse(address)
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
 		return invalid("下载地址必须是完整且不含凭据的 HTTPS URL")
@@ -476,6 +512,12 @@ func (c *Core) downloadPackage(ctx context.Context, key, request, address, check
 	if response.ContentLength > limit {
 		return &AppError{Code: "DOWNLOAD_LIMIT", Message: "下载文件超过 4 GiB 限制"}
 	}
+	// Some vendors return an HTML error page with status 200 for retired builds.
+	body := bufio.NewReader(response.Body)
+	header, _ := body.Peek(512)
+	if strings.HasPrefix(http.DetectContentType(header), "text/html") {
+		return &AppError{Code: "DOWNLOAD_HTML", Message: "下载地址返回了网页，未安装 " + key, Hint: "请刷新版本列表，选择上游仍提供的版本，或检查网络代理。"}
+	}
 	total := max(int64(0), response.ContentLength)
 	if total == 0 && expected > 0 {
 		total = expected
@@ -484,7 +526,14 @@ func (c *Core) downloadPackage(ctx context.Context, key, request, address, check
 	if err != nil {
 		return err
 	}
-	defer file.Close()
+	complete := false
+	defer func() {
+		if !complete {
+			file.Close()
+			// Only this attempt created target (O_EXCL); a retry starts empty.
+			os.Remove(target)
+		}
+	}()
 	hash := sha256.New()
 	buffer := make([]byte, 128*1024)
 	received := int64(0)
@@ -493,7 +542,7 @@ func (c *Core) downloadPackage(ctx context.Context, key, request, address, check
 		if err = ctx.Err(); err != nil {
 			return err
 		}
-		n, readErr := response.Body.Read(buffer)
+		n, readErr := body.Read(buffer)
 		if n > 0 {
 			received += int64(n)
 			if received > limit {
@@ -531,6 +580,7 @@ func (c *Core) downloadPackage(ctx context.Context, key, request, address, check
 	if err = file.Close(); err != nil {
 		return err
 	}
+	complete = true
 	if checksum != "" && received <= 128*1024*1024 {
 		// Cache failure must not invalidate a verified package already downloaded.
 		_ = c.cacheVerifiedDownload(ctx, checksum, target)

@@ -2,10 +2,12 @@ package core
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"sort"
 	"strings"
@@ -49,6 +51,27 @@ func compatible(entry map[string]any) bool {
 }
 
 func canonicalVersion(version string) string { return strings.TrimLeft(version, "vV") }
+
+// Older online installs copied the template's display version into the snapshot.
+// Repair version suffixes only; keep product names and unversioned labels intact.
+var packageLabelVersion = regexp.MustCompile(` (v*)([0-9]+(?:\.[0-9]+)*(?:[-+][a-zA-Z0-9.+-]+)?|RELEASE\.[0-9TZ-]+)( LTS)?$`)
+
+func packageLabel(name, version string) string {
+	match := packageLabelVersion.FindStringSubmatch(name)
+	if match == nil || version == "" {
+		return name
+	}
+	value := canonicalVersion(version)
+	prefix := strings.TrimSuffix(name, match[0]) + " "
+	if match[1] != "" {
+		prefix += "v"
+	}
+	if value == match[2] || strings.HasPrefix(value, match[2]+".") {
+		return prefix + match[2] + match[3]
+	}
+	return prefix + value
+}
+
 func packageKey(entry map[string]any) string {
 	id, _ := entry["id"].(string)
 	version, _ := entry["version"].(string)
@@ -99,23 +122,11 @@ func loadCatalog(home string) (Catalog, error) {
 	}
 	merge(result.Packages)
 	for _, path := range layers {
-		info, err := os.Stat(path)
-		if os.IsNotExist(err) {
+		layer, valid := readManifestLayer(path)
+		if !valid {
+			// Invalid optional layers are reported by manifest_status. They must
+			// not replace working bundled packages or prevent desktop startup.
 			continue
-		}
-		if err != nil {
-			return result, err
-		}
-		if !info.Mode().IsRegular() || info.Size() > 8*1024*1024 {
-			return result, &AppError{Code: "MANIFEST_INVALID", Message: "套件清单过大或不是普通文件"}
-		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return result, err
-		}
-		var layer Catalog
-		if json.Unmarshal(data, &layer) != nil {
-			return result, &AppError{Code: "MANIFEST_INVALID", Message: "本地套件清单格式无效", Detail: DisplayPath(path)}
 		}
 		merge(layer.Packages)
 		if layer.Revision > result.Revision {
@@ -149,29 +160,31 @@ func (c *Core) registerCatalog() {
 		if !safePart(args.ID) || !safePart(args.Version) {
 			return nil, invalid("套件或版本标识无效")
 		}
-		var exists int
-		if err = c.Store.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM installed WHERE id=? AND version=?", args.ID, args.Version).Scan(&exists); err != nil {
-			return nil, err
-		}
-		if exists == 0 {
+		var selected string
+		err = c.Store.db.QueryRowContext(ctx, `SELECT version FROM installed
+			WHERE id=? AND ltrim(version, 'vV')=? ORDER BY version=? DESC, version LIMIT 1`,
+			args.ID, canonicalVersion(args.Version), args.Version).Scan(&selected)
+		if errors.Is(err, sql.ErrNoRows) {
 			return nil, &AppError{Code: "PACKAGE_NOT_INSTALLED", Message: "该版本尚未安装，不能切换"}
 		}
-		c.services.mu.RLock()
-		for _, entry := range c.services.entries {
-			if entry.status.ID == args.ID || strings.HasPrefix(entry.status.ID, args.ID+"@") {
-				if entry.child != nil {
-					c.services.mu.RUnlock()
-					return nil, &AppError{Code: "SERVICE_BUSY", Message: "服务运行中，请停止后再切换版本"}
-				}
-			}
+		if err != nil {
+			return nil, err
 		}
+		// A versioned service has its own entry and port. Changing the default
+		// does not replace it; a live unversioned entry must stay on its version.
+		c.services.mu.RLock()
+		entry := c.services.entries[args.ID]
+		busy := entry != nil && entry.child != nil && canonicalVersion(entry.status.Version) != canonicalVersion(selected)
 		c.services.mu.RUnlock()
+		if busy {
+			return nil, &AppError{Code: "SERVICE_BUSY", Message: "服务运行中，请停止后再切换版本"}
+		}
 		key := "active" + args.ID + "Version"
 		previous, existed, err := c.Store.setting(ctx, key)
 		if err != nil {
 			return nil, err
 		}
-		if err = c.Store.saveSetting(ctx, key, args.Version); err != nil {
+		if err = c.Store.saveSetting(ctx, key, selected); err != nil {
 			return nil, err
 		}
 		err = c.refreshServices(ctx)
@@ -236,6 +249,9 @@ func (c *Core) packageViews(ctx context.Context) ([]map[string]any, error) {
 		}
 		index, found := indices[key]
 		if snapshot != nil {
+			if name, ok := snapshot["displayName"].(string); ok {
+				snapshot["displayName"] = packageLabel(name, version)
+			}
 			// Older snapshots may omit presentation metadata. Keep their exact
 			// executable/run definition; only fill missing display fields.
 			defaults := map[string]any{"displayName": id, "description": "已安装的历史版本", "os": []any{}, "arch": []any{}, "sizeBytes": float64(0)}

@@ -385,7 +385,7 @@ func RestartArguments(args []string, home string, parent int) []string {
 		}
 		result = append(result, arg)
 	}
-	return append(result, "--niceenv-data-home", home, "--restart-parent", strconv.Itoa(parent))
+	return append(result, "--niceenv-data-home", DisplayPath(home), "--restart-parent", strconv.Itoa(parent))
 }
 
 // Recovery only removes a redirect that still matches the prepared copy. Both

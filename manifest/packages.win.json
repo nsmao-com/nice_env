@@ -1,5 +1,5 @@
 {
-  "revision": 51,
+  "revision": 52,
   "updated": "2026-12-16",
   "packages": [
     {
@@ -1476,10 +1476,10 @@
         "args": [
           "server",
           "--address",
-          ":{port}",
+          "127.0.0.1:{port}",
           "--console-enable",
           "--console-address",
-          ":{port+1}",
+          "127.0.0.1:{port+1}",
           "."
         ],
         "health": "tcp",
@@ -1706,7 +1706,13 @@
           "--listen-client-urls",
           "http://127.0.0.1:{port}",
           "--advertise-client-urls",
-          "http://127.0.0.1:{port}"
+          "http://127.0.0.1:{port}",
+          "--listen-peer-urls",
+          "http://127.0.0.1:{port+1}",
+          "--initial-advertise-peer-urls",
+          "http://127.0.0.1:{port+1}",
+          "--initial-cluster",
+          "default=http://127.0.0.1:{port+1}"
         ],
         "health": "tcp",
         "healthTimeoutSec": 20
@@ -1738,7 +1744,13 @@
           "--listen-client-urls",
           "http://127.0.0.1:{port}",
           "--advertise-client-urls",
-          "http://127.0.0.1:{port}"
+          "http://127.0.0.1:{port}",
+          "--listen-peer-urls",
+          "http://127.0.0.1:{port+1}",
+          "--initial-advertise-peer-urls",
+          "http://127.0.0.1:{port+1}",
+          "--initial-cluster",
+          "default=http://127.0.0.1:{port+1}"
         ],
         "health": "tcp",
         "healthTimeoutSec": 20
@@ -2938,7 +2950,13 @@
           "--listen-client-urls",
           "http://127.0.0.1:{port}",
           "--advertise-client-urls",
-          "http://127.0.0.1:{port}"
+          "http://127.0.0.1:{port}",
+          "--listen-peer-urls",
+          "http://127.0.0.1:{port+1}",
+          "--initial-advertise-peer-urls",
+          "http://127.0.0.1:{port+1}",
+          "--initial-cluster",
+          "default=http://127.0.0.1:{port+1}"
         ],
         "health": "tcp",
         "healthTimeoutSec": 20
@@ -2970,7 +2988,13 @@
           "--listen-client-urls",
           "http://127.0.0.1:{port}",
           "--advertise-client-urls",
-          "http://127.0.0.1:{port}"
+          "http://127.0.0.1:{port}",
+          "--listen-peer-urls",
+          "http://127.0.0.1:{port+1}",
+          "--initial-advertise-peer-urls",
+          "http://127.0.0.1:{port+1}",
+          "--initial-cluster",
+          "default=http://127.0.0.1:{port+1}"
         ],
         "health": "tcp",
         "healthTimeoutSec": 20

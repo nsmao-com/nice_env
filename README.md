@@ -589,20 +589,15 @@ Apache 的隐藏目录保护仅匹配站点文档根内部的目录，允许项�
 - 更新：应用版本 + 套件清单版本检查。
 
 
-## macOS 状态（诚实说明）
+## macOS 套件支持
 
-macOS 侧已修掉的阻塞性缺陷：Unix 进程终止此前是空实现（`libc_kill` 占位返回 0），
-导致 **macOS 上停止服务是静默无效的**，现已用 `libc::kill` + 独立进程组实现真正的
-SIGTERM/SIGKILL 与整棵子树回收。同时修复：清单入口路径在 macOS 上被错误地按 `\` 拼接、
-`.gz` 单文件包解压后按缓存文件名（`.pkg`）而非清单 entry 落盘、`mysqld --console`
-（Windows 专属选项）在 macOS 上必然报 unknown option、`initdb -U root`
-（macOS 拒绝 root 用户）、提权执行未做参数转义且忽略退出码。
+`manifest/packages.mac.json` 收录了 Node.js、npm、pnpm、Bun、Deno、Go、Composer、
+MySQL、MongoDB、MongoDB Database Tools、mongosh、mihomo、NATS、Mailpit、etcd 和 Caddy。
+具体版本按 Apple Silicon 或 Intel 架构筛选。Composer 需要本机已有可用的 PHP。
 
-**仍然没有解决的是二进制来源**：`manifest/packages.mac.json` 目前只有
-MySQL / mihomo / Node / Go / MongoDB / Composer，**PHP、Nginx、Redis、Apache、PostgreSQL
-没有官方 macOS 二进制**，因此这些服务在 macOS 上「装不了」而不是「跑不起来」。
-需要补录候选源（如 `crazywhalecc/static-php-cli` 的 php-cgi 构建）或新增 `source-build`
-安装方式后才谈得上 macOS 完整可用。
+发布流程在两种 macOS 架构上检查套件安装与卸载，执行 Bun、Deno 示例，并验证
+Mailpit、etcd 和 Caddy 的启动、重启及停止。PHP、Nginx、Redis、Apache 和 PostgreSQL
+暂未收录可验证的 macOS 安装包。
 
 ## 安装形态与数据目录
 

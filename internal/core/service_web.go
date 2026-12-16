@@ -48,8 +48,9 @@ func genericServiceWebURL(ctx context.Context, id string, child *process.Child, 
 			}
 		}
 	case "rustfs":
-		known = pair("--address", ":"+strconv.Itoa(r.port)) && pair("--console-address", ":"+strconv.Itoa(r.port+1))
+		known = pair("--address", "127.0.0.1:"+strconv.Itoa(r.port)) && pair("--console-address", "127.0.0.1:"+strconv.Itoa(r.port+1))
 		port++
+		path = "/rustfs/console/"
 	case "zincsearch":
 		known = r.env["ZINC_SERVER_PORT"] == strconv.Itoa(r.port)
 	case "temporal-cli":
@@ -114,6 +115,7 @@ func genericServiceWebURL(ctx context.Context, id string, child *process.Child, 
 		if err != nil {
 			return "", err
 		}
+		req.Header.Set("Accept", "text/html,application/xhtml+xml")
 		response, err := client.Do(req)
 		if err != nil {
 			continue

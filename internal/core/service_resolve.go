@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -203,12 +204,42 @@ func (c *Core) resolveService(ctx context.Context, e *serviceEntry) (*resolvedSe
 	if !filepath.IsAbs(r.cwd) {
 		return nil, invalid("服务工作目录必须是绝对路径")
 	}
-	// Port reservation covers every explicitly declared derived port as well.
+	r.ports, err = plannedServicePorts(p, r.port)
+	if err != nil {
+		return nil, err
+	}
+	if p.ID == "minio" {
+		if err := resolveMinIO(p, r); err != nil {
+			return nil, err
+		}
+	}
+	return r, nil
+}
+
+// Use the same port arithmetic before saving, scanning and launching. Adapters
+// with configurable listeners can refine this plan during startup.
+func plannedServicePorts(p Package, base int) ([]int, error) {
+	if p.Run == nil {
+		return []int{base}, nil
+	}
+	r := resolvedService{port: base}
 	ports := map[int]bool{}
 	if r.port > 0 {
 		ports[r.port] = true
 	}
 	templates := append(append([]string{}, p.Run.Args...), p.Run.ConfigTemplate)
+	switch p.ID {
+	case "php":
+		for offset := 1; offset < phpPoolWorkers; offset++ {
+			templates = append(templates, fmt.Sprintf("{port+%d}", offset))
+		}
+	case "neo4j":
+		templates = append(templates, "{port+213}")
+	case "rabbitmq":
+		templates = append(templates, "{port+10000}", "{port+20000}")
+	case "elasticsearch":
+		templates = append(templates, "{port+100}")
+	}
 	for _, value := range p.Run.Env {
 		templates = append(templates, value)
 	}
@@ -227,12 +258,8 @@ func (c *Core) resolveService(ctx context.Context, e *serviceEntry) (*resolvedSe
 	for port := range ports {
 		r.ports = append(r.ports, port)
 	}
-	if p.ID == "minio" {
-		if err := resolveMinIO(p, r); err != nil {
-			return nil, err
-		}
-	}
-	return r, nil
+	slices.Sort(r.ports)
+	return r.ports, nil
 }
 func (c *Core) prepareServiceDirectories(e *serviceEntry, r *resolvedService) error {
 	for _, dir := range []string{r.data, r.etc, filepath.Dir(r.log)} {

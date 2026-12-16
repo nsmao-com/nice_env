@@ -361,7 +361,7 @@ func (c *Core) startServiceAttempt(ctx context.Context, e *serviceEntry, automat
 	c.services.mu.Unlock()
 	spec := process.Spec{Program: r.program, Args: r.args, Directory: r.cwd, Environment: r.env, RemoveEnvironment: r.removeEnvironment, Stdout: log, Stderr: log}
 	switch e.pkg.ID {
-	case "nats", "rnacos", "etcd", "mailpit", "temporal-cli", "zincsearch", "qdrant", "mongodb", "sftpgo", "mihomo", "tomcat", "neo4j", "elasticsearch":
+	case "nats", "rnacos", "etcd", "mailpit", "temporal-cli", "zincsearch", "qdrant", "mongodb", "sftpgo", "mihomo", "tomcat", "neo4j", "elasticsearch", "frankenphp", "meilisearch", "rustfs":
 		spec.ConsoleSignals = true
 		spec.ConsoleInterrupt = true
 	case "minio", "coredns", "rabbitmq":
@@ -561,7 +561,8 @@ func (c *Core) waitServiceReady(ctx context.Context, e *serviceEntry, r *resolve
 			return &AppError{Code: "SERVICE_PORT_UNVERIFIED", Message: "端口已监听，但无法读取监听进程归属"}
 		}
 		wanted := map[int]bool{r.port: true}
-		if e.pkg.ID == "php" || e.pkg.ID == "consul" || e.pkg.ID == "minio" || e.pkg.ID == "qdrant" || e.pkg.ID == "mihomo" || e.pkg.ID == "neo4j" || e.pkg.ID == "rabbitmq" || e.pkg.ID == "elasticsearch" {
+		switch e.pkg.ID {
+		case "php", "consul", "minio", "qdrant", "mihomo", "neo4j", "rabbitmq", "elasticsearch", "etcd", "mailpit", "temporal-cli", "rustfs":
 			for _, port := range r.ports {
 				wanted[port] = true
 			}

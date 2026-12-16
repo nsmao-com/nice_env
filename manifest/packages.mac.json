@@ -1,8 +1,234 @@
 {
-  "revision": 14,
+  "revision": 15,
   "updated": "2026-12-16",
   "note": "macOS 清单（arm64/x64）；已核对所列包的官方来源。新增 Intel 套件已核对实际 Mach-O 架构、入口及 SHA256，运行兼容性仍需对应 macOS 验证；MySQL 8.4.11 的官方构建要求 macOS 15。PHP/Nginx/Redis 尚无已验收的 macOS 二进制，候选源见 README「在 macOS 上构建」章节。",
   "packages": [
+    {
+      "id": "bun",
+      "version": "1.4.2",
+      "category": "runtime",
+      "displayName": "Bun 1.4.2",
+      "description": "JavaScript 和 TypeScript 运行时，内置包管理器和测试工具",
+      "homepage": "https://bun.sh",
+      "os": ["macos"],
+      "arch": ["arm64"],
+      "kind": "archive",
+      "url": "https://github.com/oven-sh/bun/releases/download/bun-v1.4.2/bun-darwin-aarch64.zip",
+      "sha256": "90987a3a16d7db556d886ac3d551e7b6d3edf0a1cf43acaed622e8676be1d12f",
+      "sizeBytes": 25377591,
+      "entry": "bun-darwin-aarch64/bun",
+      "versionSource": {
+        "kind": "github", "repo": "oven-sh/bun", "tagPrefix": "bun-v",
+        "assetMatch": "^bun-darwin-aarch64\\.zip$", "entryTemplate": "bun-darwin-aarch64/bun"
+      }
+    },
+    {
+      "id": "bun",
+      "version": "1.4.2",
+      "category": "runtime",
+      "displayName": "Bun 1.4.2",
+      "description": "JavaScript 和 TypeScript 运行时，内置包管理器和测试工具",
+      "homepage": "https://bun.sh",
+      "os": ["macos"],
+      "arch": ["x64"],
+      "kind": "archive",
+      "url": "https://github.com/oven-sh/bun/releases/download/bun-v1.4.2/bun-darwin-x64-baseline.zip",
+      "sha256": "bad5bbd6cf14d0980d115f5954c9ff904df619d5e994d2da1ffccd3f316300b0",
+      "sizeBytes": 28440543,
+      "entry": "bun-darwin-x64-baseline/bun",
+      "versionSource": {
+        "kind": "github", "repo": "oven-sh/bun", "tagPrefix": "bun-v",
+        "assetMatch": "^bun-darwin-x64-baseline\\.zip$", "entryTemplate": "bun-darwin-x64-baseline/bun"
+      }
+    },
+    {
+      "id": "deno",
+      "version": "2.9.7",
+      "category": "runtime",
+      "displayName": "Deno",
+      "description": "支持原生 TypeScript 和权限控制的 JavaScript 运行时",
+      "homepage": "https://deno.com",
+      "os": ["macos"],
+      "arch": ["arm64"],
+      "kind": "archive",
+      "url": "https://github.com/denoland/deno/releases/download/v2.9.7/deno-aarch64-apple-darwin.zip",
+      "sha256": "5cd46d6268f6f78f5d88bdc7159d20bd44cdaa4b3303474839f87ec6fe7ae25c",
+      "sizeBytes": 38469316,
+      "entry": "deno",
+      "versionSource": {
+        "kind": "github", "repo": "denoland/deno", "tagPrefix": "v",
+        "assetMatch": "^deno-aarch64-apple-darwin\\.zip$", "entryTemplate": "deno"
+      }
+    },
+    {
+      "id": "deno",
+      "version": "2.9.7",
+      "category": "runtime",
+      "displayName": "Deno",
+      "description": "支持原生 TypeScript 和权限控制的 JavaScript 运行时",
+      "homepage": "https://deno.com",
+      "os": ["macos"],
+      "arch": ["x64"],
+      "kind": "archive",
+      "url": "https://github.com/denoland/deno/releases/download/v2.9.7/deno-x86_64-apple-darwin.zip",
+      "sha256": "95daaff11c116a52ad54785e7914c8e9c9cdcaba793c5ed929c74ca2d8e6259a",
+      "sizeBytes": 42295422,
+      "entry": "deno",
+      "versionSource": {
+        "kind": "github", "repo": "denoland/deno", "tagPrefix": "v",
+        "assetMatch": "^deno-x86_64-apple-darwin\\.zip$", "entryTemplate": "deno"
+      }
+    },
+    {
+      "id": "mailpit",
+      "version": "1.31.3",
+      "category": "mail",
+      "displayName": "Mailpit",
+      "description": "在本机接收并预览开发环境发出的邮件",
+      "homepage": "https://mailpit.axllent.org",
+      "os": ["macos"],
+      "arch": ["arm64"],
+      "kind": "targz",
+      "url": "https://github.com/axllent/mailpit/releases/download/v1.31.3/mailpit-darwin-arm64.tar.gz",
+      "sha256": "f72ac5bae2c8ef6bd719c1aa11237500e9a81e50ba759f92b9b1e80812920a85",
+      "sizeBytes": 9848192,
+      "entry": "mailpit",
+      "defaultPort": 8025,
+      "run": {
+        "args": ["--database", "{data}/mailpit.db", "--listen", "127.0.0.1:{port}", "--smtp", "127.0.0.1:{port-7000}", "--disable-version-check"],
+        "health": "tcp", "healthTimeoutSec": 12
+      },
+      "versionSource": {
+        "kind": "github", "repo": "axllent/mailpit", "tagPrefix": "v",
+        "assetMatch": "^mailpit-darwin-arm64\\.tar\\.gz$", "entryTemplate": "mailpit"
+      }
+    },
+    {
+      "id": "mailpit",
+      "version": "1.31.3",
+      "category": "mail",
+      "displayName": "Mailpit",
+      "description": "在本机接收并预览开发环境发出的邮件",
+      "homepage": "https://mailpit.axllent.org",
+      "os": ["macos"],
+      "arch": ["x64"],
+      "kind": "targz",
+      "url": "https://github.com/axllent/mailpit/releases/download/v1.31.3/mailpit-darwin-amd64.tar.gz",
+      "sha256": "ce0c67a2fd1d3ae1a1f6616d8020243b3783d7ef64f4efc0ac40611f4e7aabfe",
+      "sizeBytes": 10422197,
+      "entry": "mailpit",
+      "defaultPort": 8025,
+      "run": {
+        "args": ["--database", "{data}/mailpit.db", "--listen", "127.0.0.1:{port}", "--smtp", "127.0.0.1:{port-7000}", "--disable-version-check"],
+        "health": "tcp", "healthTimeoutSec": 12
+      },
+      "versionSource": {
+        "kind": "github", "repo": "axllent/mailpit", "tagPrefix": "v",
+        "assetMatch": "^mailpit-darwin-amd64\\.tar\\.gz$", "entryTemplate": "mailpit"
+      }
+    },
+    {
+      "id": "etcd",
+      "version": "3.7.2",
+      "category": "service-mesh",
+      "displayName": "etcd",
+      "description": "本地开发用的分布式键值存储",
+      "homepage": "https://etcd.io",
+      "os": ["macos"],
+      "arch": ["arm64"],
+      "kind": "archive",
+      "url": "https://github.com/etcd-io/etcd/releases/download/v3.7.2/etcd-v3.7.2-darwin-arm64.zip",
+      "sha256": "73b7cc4b55ee302943f644f3b9a1a42c919bb64f8f45b6dd03cb2e4c2a2c8960",
+      "sizeBytes": 22922539,
+      "entry": "etcd-v3.7.2-darwin-arm64/etcd",
+      "defaultPort": 2379,
+      "run": {
+        "args": ["--data-dir", "{data}", "--listen-client-urls", "http://127.0.0.1:{port}", "--advertise-client-urls", "http://127.0.0.1:{port}", "--listen-peer-urls", "http://127.0.0.1:{port+1}", "--initial-advertise-peer-urls", "http://127.0.0.1:{port+1}", "--initial-cluster", "default=http://127.0.0.1:{port+1}"],
+        "health": "tcp", "healthTimeoutSec": 20
+      },
+      "versionSource": {
+        "kind": "github", "repo": "etcd-io/etcd", "tagPrefix": "v",
+        "assetMatch": "^etcd-v[\\d.]+-darwin-arm64\\.zip$", "entryTemplate": "etcd-v{version}-darwin-arm64/etcd"
+      }
+    },
+    {
+      "id": "etcd",
+      "version": "3.7.2",
+      "category": "service-mesh",
+      "displayName": "etcd",
+      "description": "本地开发用的分布式键值存储",
+      "homepage": "https://etcd.io",
+      "os": ["macos"],
+      "arch": ["x64"],
+      "kind": "archive",
+      "url": "https://github.com/etcd-io/etcd/releases/download/v3.7.2/etcd-v3.7.2-darwin-amd64.zip",
+      "sha256": "2965e00f6379339c0765177929a8e73ed0861df5a72ec97619dd836b1c95bd1c",
+      "sizeBytes": 24525691,
+      "entry": "etcd-v3.7.2-darwin-amd64/etcd",
+      "defaultPort": 2379,
+      "run": {
+        "args": ["--data-dir", "{data}", "--listen-client-urls", "http://127.0.0.1:{port}", "--advertise-client-urls", "http://127.0.0.1:{port}", "--listen-peer-urls", "http://127.0.0.1:{port+1}", "--initial-advertise-peer-urls", "http://127.0.0.1:{port+1}", "--initial-cluster", "default=http://127.0.0.1:{port+1}"],
+        "health": "tcp", "healthTimeoutSec": 20
+      },
+      "versionSource": {
+        "kind": "github", "repo": "etcd-io/etcd", "tagPrefix": "v",
+        "assetMatch": "^etcd-v[\\d.]+-darwin-amd64\\.zip$", "entryTemplate": "etcd-v{version}-darwin-amd64/etcd"
+      }
+    },
+    {
+      "id": "caddy",
+      "version": "2.11.4",
+      "category": "web-server",
+      "displayName": "Caddy",
+      "description": "支持本地站点、HTTPS 和反向代理的 Web 服务器",
+      "homepage": "https://caddyserver.com",
+      "os": ["macos"],
+      "arch": ["arm64"],
+      "kind": "targz",
+      "url": "https://github.com/caddyserver/caddy/releases/download/v2.11.4/caddy_2.11.4_mac_arm64.tar.gz",
+      "sha256": "9efb0af2d6cf09cfb5053c0e51721b9b3d4956d346234f39368d943d25a3c9a7",
+      "sizeBytes": 16448366,
+      "entry": "caddy",
+      "defaultPort": 8080,
+      "run": {
+        "args": ["run", "--config", "{etc}/Caddyfile", "--adapter", "caddyfile"],
+        "health": "tcp", "healthTimeoutSec": 12,
+        "configFile": "Caddyfile",
+        "initDirs": ["www", "storage", "xdg"],
+        "env": {"XDG_DATA_HOME": "{data}/xdg", "XDG_CONFIG_HOME": "{data}/xdg"}
+      },
+      "versionSource": {
+        "kind": "github", "repo": "caddyserver/caddy", "tagPrefix": "v",
+        "assetMatch": "^caddy_[\\d.]+_mac_arm64\\.tar\\.gz$", "entryTemplate": "caddy"
+      }
+    },
+    {
+      "id": "caddy",
+      "version": "2.11.4",
+      "category": "web-server",
+      "displayName": "Caddy",
+      "description": "支持本地站点、HTTPS 和反向代理的 Web 服务器",
+      "homepage": "https://caddyserver.com",
+      "os": ["macos"],
+      "arch": ["x64"],
+      "kind": "targz",
+      "url": "https://github.com/caddyserver/caddy/releases/download/v2.11.4/caddy_2.11.4_mac_amd64.tar.gz",
+      "sha256": "34bc9e5cceee8d67844ef51da624f5b79e8d070f27236e050c3f0066a2dba534",
+      "sizeBytes": 17631734,
+      "entry": "caddy",
+      "defaultPort": 8080,
+      "run": {
+        "args": ["run", "--config", "{etc}/Caddyfile", "--adapter", "caddyfile"],
+        "health": "tcp", "healthTimeoutSec": 12,
+        "configFile": "Caddyfile",
+        "initDirs": ["www", "storage", "xdg"],
+        "env": {"XDG_DATA_HOME": "{data}/xdg", "XDG_CONFIG_HOME": "{data}/xdg"}
+      },
+      "versionSource": {
+        "kind": "github", "repo": "caddyserver/caddy", "tagPrefix": "v",
+        "assetMatch": "^caddy_[\\d.]+_mac_amd64\\.tar\\.gz$", "entryTemplate": "caddy"
+      }
+    },
     {
       "id": "mongosh",
       "version": "2.12.0",

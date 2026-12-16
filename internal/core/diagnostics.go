@@ -123,6 +123,7 @@ func (c *Core) diagnoseService(ctx context.Context, id string) (any, error) {
 	status := cloneStatus(e)
 	revision := e.revision
 	child := e.child
+	ports, planErr := e.monitoredPorts()
 	c.services.mu.RUnlock()
 	checks := []serviceCheck{}
 	state := "info"
@@ -136,18 +137,14 @@ func (c *Core) diagnoseService(ctx context.Context, id string) (any, error) {
 		detail = status.LastError.Message
 	}
 	checks = append(checks, serviceCheck{ID: "status", State: state, Method: "process", Detail: detail, Lines: []string{}})
-	ports := []int{}
-	if status.Port > 0 {
-		ports = append(ports, status.Port)
-	}
-	if e.pkg.ID == "php" && status.Port > 0 {
-		for i := 1; i < phpPoolWorkers; i++ {
-			ports = append(ports, status.Port+i)
-		}
-	}
 	portCheck := serviceCheck{ID: "port", State: "ok", Method: "tcp", Lines: []string{}}
-	connections, err := gnet.ConnectionsWithContext(ctx, "tcp")
-	if err != nil {
+	if planErr != nil {
+		portCheck.State = "error"
+		portCheck.Detail = publicError(planErr).Message
+	} else if len(ports) == 0 {
+		portCheck.State = "skipped"
+		portCheck.Detail = "此服务没有声明 TCP 端口"
+	} else if connections, err := gnet.ConnectionsWithContext(ctx, "tcp"); err != nil {
 		portCheck.State = "unavailable"
 		portCheck.Detail = "无法读取 TCP 监听归属"
 	} else {
@@ -163,7 +160,7 @@ func (c *Core) diagnoseService(ctx context.Context, id string) (any, error) {
 					owned, _ = child.OwnsPID(int(conn.Pid))
 				}
 				portCheck.Lines = append(portCheck.Lines, fmt.Sprintf(":%d PID %d 受管=%t", port, conn.Pid, owned))
-				if !owned {
+				if !owned && portCheck.State != "error" {
 					portCheck.State = "warning"
 				}
 			}
@@ -174,11 +171,7 @@ func (c *Core) diagnoseService(ctx context.Context, id string) (any, error) {
 				}
 			}
 		}
-		portCheck.Detail = "仅检查声明的 TCP 主端口及 PHP 四端口池，不包含 UDP 或额外 HTTPS 监听"
-	}
-	if len(ports) == 0 {
-		portCheck.State = "skipped"
-		portCheck.Detail = "此服务没有声明 TCP 端口"
+		portCheck.Detail = "检查运行或计划使用的 TCP 端口及进程归属，不含 UDP 或可选 HTTPS 监听"
 	}
 	checks = append(checks, portCheck)
 	targets, err := c.configTargets(ctx)

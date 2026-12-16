@@ -315,37 +315,29 @@ func (c *Core) healthPorts(ctx context.Context, r *healthReport) {
 	type target struct {
 		status ServiceStatus
 		child  *process.Child
-		pkg    Package
-		port   int
+		ports  []int
+		err    error
 	}
 	targets := []target{}
 	c.services.mu.RLock()
 	for _, e := range c.services.entries {
-		targets = append(targets, target{status: cloneStatus(e), child: e.child, pkg: e.pkg, port: e.status.Port})
+		ports, err := e.monitoredPorts()
+		targets = append(targets, target{status: cloneStatus(e), child: e.child, ports: ports, err: err})
 	}
 	c.services.mu.RUnlock()
 	sort.Slice(targets, func(i, j int) bool { return targets[i].status.ID < targets[j].status.ID })
 	count := 0
 	unavailable := false
 	for _, target := range targets {
-		if target.child == nil && target.pkg.Run != nil && target.pkg.ID != "php" {
-			port, err := c.servicePort(ctx, target.status.ID, target.pkg)
-			if err != nil {
-				r.unavailable("port-"+target.status.ID, "端口设置", "/network", err)
-				unavailable = true
-				continue
-			}
-			target.port = port
-		}
-		if target.port <= 0 {
+		if target.err != nil {
+			r.unavailable("port-"+target.status.ID, target.status.Label+" 端口设置", "/network", target.err)
+			unavailable = true
 			continue
 		}
-		ports := 1
-		if target.pkg.ID == "php" {
-			ports = phpPoolWorkers
-		}
-		for offset := 0; offset < ports; offset++ {
-			port := target.port + offset
+		for _, port := range target.ports {
+			if port <= 0 {
+				continue
+			}
 			count++
 			owners := listeners[port]
 			if len(owners) == 0 && target.child != nil {
@@ -370,5 +362,5 @@ func (c *Core) healthPorts(ctx context.Context, r *healthReport) {
 	if unavailable {
 		state = "unavailable"
 	}
-	r.coverage("ports", "TCP 主端口与进程归属", state, fmt.Sprintf("检查 %d 个服务端口及 PHP 池端口；未覆盖 HTTPS 等附加监听和 UDP", count))
+	r.coverage("ports", "TCP 端口与进程归属", state, fmt.Sprintf("检查 %d 个运行或计划端口，含已声明的附加端口及 PHP 池；不含 UDP", count))
 }

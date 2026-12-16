@@ -145,6 +145,19 @@ func (c *Core) registerPorts() {
 	c.handle("close_port", c.closePort)
 	c.handle("set_port_override", c.setPortOverride)
 }
+
+// Called under services.mu. Running services may have custom or optional
+// listeners, so prefer the final adapter configuration over the defaults.
+func (e *serviceEntry) monitoredPorts() ([]int, error) {
+	if e.child != nil && e.resolved != nil {
+		return e.resolved.ports, nil
+	}
+	if e.status.Port <= 0 {
+		return nil, nil
+	}
+	return plannedServicePorts(e.pkg, e.status.Port)
+}
+
 func (c *Core) scanPorts(ctx context.Context, _ json.RawMessage) (any, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
@@ -156,9 +169,9 @@ func (c *Core) scanPorts(ctx context.Context, _ json.RawMessage) (any, error) {
 	c.services.mu.RLock()
 	defer c.services.mu.RUnlock()
 	for _, e := range c.services.entries {
-		ports := []int{e.status.Port}
-		if e.child != nil && e.resolved != nil {
-			ports = e.resolved.ports
+		ports, planErr := e.monitoredPorts()
+		if planErr != nil {
+			ports = []int{e.status.Port}
 		}
 		for _, port := range ports {
 			if port < 1 {
@@ -190,6 +203,9 @@ func (c *Core) scanPorts(ctx context.Context, _ json.RawMessage) (any, error) {
 						}
 					}
 				}
+			}
+			if planErr != nil {
+				verdict, detail = "unknown", publicError(planErr).Message
 			}
 			row := map[string]any{"serviceId": e.status.ID, "label": e.status.Label, "port": port, "ownedBySelf": self, "running": running, "verdict": verdict, "detail": detail, "listenerCount": len(matches)}
 			if len(matches) > 0 {
@@ -316,10 +332,14 @@ func (c *Core) setPortOverride(ctx context.Context, data json.RawMessage) (any, 
 	c.services.mu.RLock()
 	known := slices.Contains([]string{"http", "https", "mysql", "redis", "postgres", "mongodb", "apacheHttp", "apacheHttps", "caddy", "caddyHttps"}, in.Key)
 	running := false
+	var planErr error
 	for _, e := range c.services.entries {
 		if e.pkg.ID == pkg || e.status.ID == in.Key {
 			known = true
 			running = running || e.child != nil
+			if planErr == nil && in.Port != nil && in.Key != "https" && in.Key != "apacheHttps" && in.Key != "caddyHttps" {
+				_, planErr = plannedServicePorts(e.pkg, *in.Port)
+			}
 		}
 	}
 	c.services.mu.RUnlock()
@@ -331,6 +351,9 @@ func (c *Core) setPortOverride(ctx context.Context, data json.RawMessage) (any, 
 	}
 	if strings.HasPrefix(in.Key, "php@") && in.Port != nil && *in.Port > 65532 {
 		return nil, invalid("PHP 池需要连续 4 个端口")
+	}
+	if planErr != nil {
+		return nil, invalid("该设置会使服务的附加端口超出 1–65535 范围，请调整主端口")
 	}
 	if in.Port == nil {
 		_, err = c.Store.db.ExecContext(ctx, "DELETE FROM settings WHERE key=?", "portOverride."+in.Key)

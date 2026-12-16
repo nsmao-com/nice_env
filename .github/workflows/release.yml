@@ -77,10 +77,10 @@ jobs:
         shell: bash
         env: { NICEENV_WAILS_HOME: "${{ runner.temp }}/niceenv-check" }
         run: node scripts/wails-port-status.mjs --require-complete
-      - name: Verify native macOS Node, package managers, NATS and Composer
+      - name: Verify native macOS runtimes, package managers and services
         if: runner.os == 'macOS'
         shell: bash
-        timeout-minutes: 5
+        timeout-minutes: 12
         run: |
           set -euo pipefail
           go build -mod=readonly -o "$RUNNER_TEMP/niceenv-cli" ./cmd/niceenv-cli
@@ -121,6 +121,42 @@ jobs:
           }
           call('uninstall_package', {id});
           assert(!existsSync(installPath));
+          for (const [name, version, port] of [
+            ['bun', '1.4.2'], ['deno', '2.9.7'], ['mailpit', '1.31.3', 38125],
+            ['etcd', '3.7.2', 38279], ['caddy', '2.11.4', 38380],
+          ]) {
+            const key = `${name}@${version}`;
+            const item = call('list_packages').find(p => p.id === name && p.version === version);
+            assert(item && item.arch.includes(process.arch) && item.sha256, key);
+            const { installPath } = call('install_package', {id: key});
+            const exe = join(installPath, item.entry);
+            assert(realpathSync(exe).startsWith(realpathSync(installPath) + '/'));
+            if (port) {
+              const requests = [
+                {command: 'set_port_override', args: {key: name, port}},
+                ...['start_service', 'list_service_status', 'restart_service', 'list_service_status', 'stop_service', 'list_service_status']
+                  .map(command => ({command, args: {id: name}})),
+              ];
+              const output = execFileSync(join(process.env.RUNNER_TEMP, 'niceenv-cli'), ['-niceenv-data-home', home, '-batch'], {
+                input: requests.map(r => JSON.stringify(r)).join('\n') + '\n', encoding: 'utf8', timeout: 120000,
+              });
+              const replies = output.trim().split('\n').map(line => JSON.parse(line));
+              assert.equal(replies.length, requests.length);
+              for (const reply of replies) assert(!reply.error, `${key}: ${JSON.stringify(reply.error)}`);
+              for (const i of [2, 4, 6]) {
+                const status = replies[i].result.find(s => s.id === name);
+                assert.equal(status.port, port);
+                assert.equal(status.state, i === 6 ? 'stopped' : 'running');
+              }
+            } else {
+              const result = execFileSync(exe, ['--version'], {encoding: 'utf8', cwd: home});
+              assert(result.includes(version), result);
+              const output = execFileSync(exe, [name === 'bun' ? '-e' : 'eval', 'console.log(String(6 * 7))'], {encoding: 'utf8', cwd: home});
+              assert.equal(output.trim(), '42');
+            }
+            call('uninstall_package', {id: key});
+            assert(!existsSync(installPath));
+          }
           for (const [name, version] of [['nats', '2.15.0'], ['composer', '2.10.3']]) {
             const item = call('list_packages').find(p => p.id === name && p.version === version);
             assert(item && item.arch.includes(process.arch) && item.sha256);

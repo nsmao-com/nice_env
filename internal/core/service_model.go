@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -158,6 +159,19 @@ func (c *Core) refreshServices(ctx context.Context) error {
 		}
 		if !safePart(p.ID) || !safePart(p.Version) {
 			return invalid("已安装套件标识或版本无效")
+		}
+		// Installed packages can retain an older launch snapshot. Upgrade only
+		// exact built-in defaults without mutating the shared package record.
+		if p.ID == "etcd" && len(p.Run.Env) == 0 && slices.Equal(p.Run.Args, []string{"--data-dir", "{data}", "--listen-client-urls", "http://127.0.0.1:{port}", "--advertise-client-urls", "http://127.0.0.1:{port}"}) {
+			run := *p.Run
+			run.Args = append(slices.Clone(run.Args), "--listen-peer-urls", "http://127.0.0.1:{port+1}", "--initial-advertise-peer-urls", "http://127.0.0.1:{port+1}", "--initial-cluster", "default=http://127.0.0.1:{port+1}")
+			p.Run = &run
+		}
+		if p.ID == "rustfs" && slices.Equal(p.Run.Args, []string{"server", "--address", ":{port}", "--console-enable", "--console-address", ":{port+1}", "."}) {
+			run := *p.Run
+			run.Args = slices.Clone(run.Args)
+			run.Args[2], run.Args[5] = "127.0.0.1:{port}", "127.0.0.1:{port+1}"
+			p.Run = &run
 		}
 		id := p.ID
 		multi := isMySQLEngine(p.ID) || p.ID == "php" || p.Run.SingleInstance != nil && !*p.Run.SingleInstance

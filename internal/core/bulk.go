@@ -27,7 +27,7 @@ type bulkReport struct {
 func serviceTier(id string) int {
 	base, _, _ := strings.Cut(id, "@")
 	switch base {
-	case "mysql", "mariadb", "postgresql", "mongodb", "qdrant", "neo4j", "redis", "memcached", "rabbitmq", "elasticsearch", "meilisearch", "zincsearch", "minio", "rustfs", "consul", "etcd", "r-nacos", "temporal":
+	case "mysql", "mariadb", "postgresql", "mongodb", "qdrant", "neo4j", "redis", "memcached", "rabbitmq", "elasticsearch", "meilisearch", "zincsearch", "minio", "rustfs", "consul", "etcd", "rnacos", "temporal-cli":
 		return 0
 	case "php", "node", "python", "java", "go", "dotnet", "bun", "deno", "ruby", "rust", "zig", "flutter", "perl", "erlang", "ollama":
 		return 1

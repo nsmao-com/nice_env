@@ -360,8 +360,13 @@ func (c *Core) installPackage(parent context.Context, key, request string) (resu
 		return nil, err
 	}
 	rustToolchain := pkg.ID == "rust" && pkg.Kind == "targz"
+	redisConda := pkg.ID == "redis" && (pkg.RedisOpenSSL != nil || strings.HasSuffix(pkg.URL, ".conda"))
 	if rustToolchain {
 		if err = c.prepareRustToolchain(ctx, key, request, pkg, stage, prepared); err != nil {
+			return nil, err
+		}
+	} else if redisConda {
+		if err = c.prepareRedisBundle(ctx, key, request, pkg, stage, prepared); err != nil {
 			return nil, err
 		}
 	} else if err = c.downloadPackage(ctx, key, request, pkg.URL, pkg.SHA256, pkg.SizeBytes, archive); err != nil {
@@ -392,7 +397,7 @@ func (c *Core) installPackage(parent context.Context, key, request string) (resu
 			return nil, err
 		}
 	}
-	if !rustToolchain {
+	if !rustToolchain && !redisConda {
 		c.installProgress(key, request, "extracting", 0, 0, 0, "")
 		if err = extractPackage(ctx, archive, prepared, pkg.Kind, pkg.Entry, pkg.URL); err != nil {
 			return nil, err
@@ -442,14 +447,8 @@ func (c *Core) installPackage(parent context.Context, key, request string) (resu
 			return nil, err
 		}
 	}
-	if pkg.Run != nil && pkg.Run.InitBin != "" {
-		initProgram, err := relativePath(filepath.Dir(program), pkg.Run.InitBin)
-		if err != nil {
-			return nil, err
-		}
-		if initInfo, err := os.Lstat(initProgram); err != nil || !initInfo.Mode().IsRegular() || initInfo.Size() == 0 {
-			return nil, &AppError{Code: "ENTRY_MISSING", Message: "解压后找不到服务初始化程序，未发布安装", Hint: key + "：" + pkg.Run.InitBin}
-		}
+	if err = validateServicePrograms(prepared, pkg.Package, info); err != nil {
+		return nil, err
 	}
 	if err = atomicWrite(filepath.Join(prepared, ".niceenv-package.json"), bytes); err != nil {
 		return nil, err

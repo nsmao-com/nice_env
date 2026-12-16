@@ -16,6 +16,81 @@ import (
 	"unicode/utf8"
 )
 
+type redisOpenSSL struct {
+	URL    string `json:"url"`
+	SHA256 string `json:"sha256"`
+}
+
+// The conda-forge builds use @loader_path/../lib on both Mac architectures.
+// Keep the two libraries private to this version, without modifying Homebrew.
+func (c *Core) prepareRedisBundle(ctx context.Context, key, request string, pkg installSpec, stage, prepared string) error {
+	arch := map[string]string{"amd64": "osx-64", "arm64": "osx-arm64"}[runtime.GOARCH]
+	ssl := pkg.RedisOpenSSL
+	if runtime.GOOS != "darwin" || arch == "" || pkg.Kind != "archive" || pkg.Entry != "bin/redis-server" || ssl == nil || validHash(pkg.SHA256) == "" || validHash(ssl.SHA256) == "" {
+		return invalid("Redis 缺少当前系统对应的安装入口、OpenSSL 组件或校验值")
+	}
+	base := "https://conda.anaconda.org/conda-forge/" + arch + "/"
+	dist := func(address, prefix string) (string, error) {
+		name, ok := strings.CutPrefix(address, base)
+		name, ext := strings.CutSuffix(name, ".conda")
+		if !ok || !ext || !safePart(name) || !strings.HasPrefix(name, prefix) {
+			return "", invalid("Redis 组件来源、版本或处理器架构不匹配")
+		}
+		return name, nil
+	}
+	server, err := dist(pkg.URL, "redis-server-"+pkg.Version+"-")
+	if err != nil {
+		return err
+	}
+	lib, err := dist(ssl.URL, "openssl-3.")
+	if err != nil {
+		return err
+	}
+	file := filepath.Join(stage, "redis.conda")
+	if err = c.downloadPart(ctx, key, request, pkg.URL, pkg.SHA256, pkg.SizeBytes, file, 0); err != nil {
+		return err
+	}
+	info, err := os.Stat(file)
+	if err != nil {
+		return err
+	}
+	dep := filepath.Join(stage, "openssl.conda")
+	if err = c.downloadPart(ctx, key, request, ssl.URL, ssl.SHA256, pkg.SizeBytes, dep, info.Size()); err != nil {
+		return err
+	}
+	c.installProgress(key, request, "extracting", 0, 0, 0, "")
+	license := "info/licenses/LICENSE.txt"
+	if strings.HasPrefix(pkg.Version, "7.2.") {
+		license = "info/licenses/COPYING"
+	}
+	if err = extractCondaFiles(ctx, file, prepared, server, map[string]string{
+		"bin/redis-server": "bin/redis-server", "bin/redis-cli": "bin/redis-cli", license: "licenses/redis.txt",
+	}); err != nil {
+		return err
+	}
+	if err := extractCondaFiles(ctx, dep, prepared, lib, map[string]string{
+		"lib/libcrypto.3.dylib": "lib/libcrypto.3.dylib", "lib/libssl.3.dylib": "lib/libssl.3.dylib", "info/licenses/LICENSE.txt": "licenses/openssl.txt",
+	}); err != nil {
+		return err
+	}
+	return validateRedisBundle(prepared)
+}
+
+func validateRedisBundle(dir string) error {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	for _, name := range []string{"bin/redis-server", "bin/redis-cli", "lib/libcrypto.3.dylib", "lib/libssl.3.dylib"} {
+		info, err := root.Lstat(name)
+		if err != nil || !info.Mode().IsRegular() || info.Size() == 0 || strings.HasPrefix(name, "bin/") && info.Mode().Perm()&0111 == 0 {
+			return &AppError{Code: "REDIS_COMPONENT_MISSING", Message: "Redis 缺少可用的 " + name, Hint: "请重新安装此版本以补齐程序和 OpenSSL 动态库。"}
+		}
+	}
+	return nil
+}
+
 type redisCredentials struct {
 	Username string `json:"username"`
 	Password string `json:"password"`
@@ -249,14 +324,18 @@ func redisPOSIX(program string) bool {
 	return false
 }
 func (c *Core) prepareRedis(ctx context.Context, e *serviceEntry, r *resolvedService) error {
+	if runtime.GOOS == "darwin" && e.pkg.RedisOpenSSL != nil && e.pkg.Install != nil {
+		if err := validateRedisBundle(e.pkg.Install.InstallPath); err != nil {
+			return err
+		}
+	}
 	path := filepath.Join(r.etc, "redis.conf")
-	text, err := readConfigText(path)
+	_, err := readConfigText(path)
 	if os.IsNotExist(err) {
-		dir, err := phpIniQuote(r.data)
+		text, err := defaultRedisConfig(r)
 		if err != nil {
 			return err
 		}
-		text = fmt.Sprintf("# NiceEnv Redis configuration\nbind 127.0.0.1\nprotected-mode yes\nport %d\ndaemonize no\ndatabases 16\nsave \"\"\nappendonly no\nmaxmemory 256mb\nmaxmemory-policy allkeys-lru\ndir %s\ndbfilename dump.rdb\nlogfile \"\"\n", r.port, dir)
 		target := configTarget{spec: configSpecs[6], key: "redis-conf@" + e.pkg.Version, path: path, program: r.program, version: e.pkg.Version}
 		if err = c.writeConfigExpected(ctx, target, text, nil, true); err != nil {
 			return err
@@ -269,7 +348,7 @@ func (c *Core) prepareRedis(ctx context.Context, e *serviceEntry, r *resolvedSer
 	posix := redisPOSIX(r.program)
 	pathArg := func(value string) string {
 		value = DisplayPath(value)
-		if !posix {
+		if !posix || runtime.GOOS != "windows" {
 			return value
 		}
 		value = strings.ReplaceAll(value, "\\", "/")

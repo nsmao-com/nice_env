@@ -36,15 +36,16 @@ type RunSpec struct {
 	Requires         []string          `json:"requires"`
 }
 type Package struct {
-	ID          string        `json:"id"`
-	Version     string        `json:"version"`
-	Category    string        `json:"category"`
-	DisplayName string        `json:"displayName"`
-	Entry       string        `json:"entry"`
-	DefaultPort int           `json:"defaultPort"`
-	Run         *RunSpec      `json:"run"`
-	Active      bool          `json:"active"`
-	Install     *Installation `json:"install"`
+	ID           string        `json:"id"`
+	Version      string        `json:"version"`
+	Category     string        `json:"category"`
+	DisplayName  string        `json:"displayName"`
+	Entry        string        `json:"entry"`
+	DefaultPort  int           `json:"defaultPort"`
+	Run          *RunSpec      `json:"run"`
+	Active       bool          `json:"active"`
+	Install      *Installation `json:"install"`
+	RedisOpenSSL *redisOpenSSL `json:"redisOpenSSL,omitempty"`
 }
 type Installation struct {
 	Version     string `json:"version"`
@@ -219,9 +220,23 @@ func (c *Core) refreshServices(ctx context.Context) error {
 		if old.child != nil || old.status.State == "starting" || old.status.State == "stopping" {
 			next[id] = old // the running version and port are immutable
 		} else if candidate := next[id]; candidate != nil && candidate.status.Version == old.status.Version {
+			if old.status.Port != candidate.status.Port || old.status.Label != candidate.status.Label {
+				old.revision = candidate.revision
+			}
 			old.pkg = candidate.pkg
 			old.application = candidate.application
+			old.status.Label = candidate.status.Label
 			old.status.AutoStart = candidate.status.AutoStart
+			if candidate.status.LastError != nil {
+				old.status.State, old.status.LastError = candidate.status.State, candidate.status.LastError
+			} else if last := old.status.LastError; last != nil && old.status.State == "error" && old.status.Port != candidate.status.Port {
+				// The previous bind failure describes the old port only. Preserve
+				// configuration and process failures until an actual retry.
+				switch last.Code {
+				case "PORT_IN_USE", "PORT_OWNED_ELSEWHERE", "SERVICE_PORT_UNVERIFIED", "BAD_PORT":
+					old.status.State, old.status.LastError = "stopped", nil
+				}
+			}
 			old.status.Port = candidate.status.Port
 			old.status.Requires = candidate.status.Requires
 			old.status.MissingRequires = candidate.status.MissingRequires

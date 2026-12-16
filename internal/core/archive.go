@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/bodgit/sevenzip"
+	"github.com/klauspost/compress/zstd"
 )
 
 const maxExtractBytes int64 = 16 * 1024 * 1024 * 1024
@@ -173,6 +174,75 @@ func (w *archiveWriter) write(name string, size int64, mode os.FileMode, reader 
 	w.bytes += written
 	return nil
 }
+
+// Conda v2 stores payload and metadata in two zstd tar streams. Only copy
+// explicitly requested files; never run package scripts or create links.
+func extractCondaFiles(ctx context.Context, archive, destination, distribution string, wanted map[string]string) error {
+	z, err := zip.OpenReader(archive)
+	if err != nil {
+		return err
+	}
+	defer z.Close()
+	w := archiveWriter{ctx: ctx, root: destination}
+	for _, entry := range z.File {
+		if entry.Name != "pkg-"+distribution+".tar.zst" && entry.Name != "info-"+distribution+".tar.zst" {
+			continue
+		}
+		if entry.UncompressedSize64 > 64<<20 || !entry.Mode().IsRegular() {
+			return invalid("Conda 组件格式或大小无效")
+		}
+		src, err := entry.Open()
+		if err != nil {
+			return err
+		}
+		err = w.readCondaStream(src, wanted)
+		if err = errors.Join(err, src.Close()); err != nil {
+			return err
+		}
+	}
+	if len(wanted) != 0 {
+		return invalid("Conda 组件缺少所需的程序、动态库或许可证：" + distribution)
+	}
+	return nil
+}
+
+func (w *archiveWriter) readCondaStream(src io.Reader, wanted map[string]string) error {
+	decoder, err := zstd.NewReader(contextReader{w.ctx, src}, zstd.WithDecoderConcurrency(1), zstd.WithDecoderMaxMemory(64<<20))
+	if err != nil {
+		return err
+	}
+	defer decoder.Close()
+	stream := &io.LimitedReader{R: decoder, N: 128<<20 + 1}
+	reader := tar.NewReader(stream)
+	for count := 0; count < 10000; count++ {
+		header, err := reader.Next()
+		if errors.Is(err, io.EOF) {
+			if _, err = io.Copy(io.Discard, stream); err != nil {
+				return err
+			}
+			if stream.N == 0 {
+				return invalid("Conda 组件展开体积超过限制")
+			}
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		name, ok := wanted[header.Name]
+		if !ok {
+			continue
+		}
+		if header.Typeflag != tar.TypeReg || header.Size <= 0 || header.Size > 64<<20 {
+			return invalid("Conda 组件文件无效：" + name)
+		}
+		if err := w.write(name, header.Size, header.FileInfo().Mode(), reader); err != nil {
+			return err
+		}
+		delete(wanted, header.Name)
+	}
+	return invalid("Conda 组件文件数量超过限制")
+}
+
 func extractPackage(ctx context.Context, archive, destination, kind, entry, sourceURL string) error {
 	return extractPackageTree(ctx, archive, destination, kind, entry, sourceURL, "")
 }

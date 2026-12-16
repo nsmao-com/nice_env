@@ -172,6 +172,7 @@ export const PackageManifestEntry = z.object({
     cargoSha256: z.string().regex(/^[a-f0-9]{64}$/i),
     stdlibSha256: z.string().regex(/^[a-f0-9]{64}$/i),
   }).optional(),
+  redisOpenSSL: z.object({ url: z.string(), sha256: z.string().regex(/^[a-f0-9]{64}$/i) }).optional(),
   /** 解压后主程序相对路径，如 nginx/nginx.exe */
   entry: z.string(),
   defaultPort: z.number().optional(),

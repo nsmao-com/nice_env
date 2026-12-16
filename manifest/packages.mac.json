@@ -1,8 +1,148 @@
 {
-  "revision": 17,
+  "revision": 18,
   "updated": "2026-12-16",
-  "note": "macOS 清单（arm64/x64）；已核对所列包的官方来源。新增 Intel 套件已核对实际 Mach-O 架构、入口及 SHA256，运行兼容性仍需对应 macOS 验证；MySQL 8.4.11 的官方构建要求 macOS 15。PHP/Nginx/Redis 尚无已验收的 macOS 二进制，候选源见 README「在 macOS 上构建」章节。",
+  "note": "macOS 清单（arm64/x64）；已核对所列包的官方来源。新增 Intel 套件已核对实际 Mach-O 架构、入口及 SHA256，运行兼容性仍需对应 macOS 验证；MySQL 8.4.11 的官方构建要求 macOS 15。PHP/Nginx 尚无已验收的 macOS 二进制，候选源见 README「在 macOS 上构建」章节。",
   "packages": [
+    {
+      "id": "redis",
+      "version": "7.4.7",
+      "category": "cache",
+      "displayName": "Redis",
+      "description": "本机 Redis 缓存服务，附带 redis-cli 和独立 OpenSSL 动态库。",
+      "homepage": "https://redis.io/",
+      "os": [
+        "macos"
+      ],
+      "arch": [
+        "arm64"
+      ],
+      "kind": "archive",
+      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/redis-server-7.4.7-hd37bc49_0.conda",
+      "sha256": "8a7bc4793cab62363d54872a9ded8a1ac76cf87a33ec30baf5d34dc4c549041b",
+      "sizeBytes": 4094128,
+      "entry": "bin/redis-server",
+      "defaultPort": 26379,
+      "run": {
+        "args": [
+          "{etc}/redis.conf"
+        ],
+        "singleInstance": true,
+        "dataDir": "redis"
+      },
+      "versionSource": {
+        "kind": "static"
+      },
+      "redisOpenSSL": {
+        "url": "https://conda.anaconda.org/conda-forge/osx-arm64/openssl-3.5.10-hbc83236_0.conda",
+        "sha256": "f0505bc05209132b50f7256f3c8a379748fcbe5b0d22bf5c7b08825adca28322"
+      },
+      "note": "使用 conda-forge 的 macOS 构建，最低要求 macOS 11。"
+    },
+    {
+      "id": "redis",
+      "version": "7.4.7",
+      "category": "cache",
+      "displayName": "Redis",
+      "description": "本机 Redis 缓存服务，附带 redis-cli 和独立 OpenSSL 动态库。",
+      "homepage": "https://redis.io/",
+      "os": [
+        "macos"
+      ],
+      "arch": [
+        "x64"
+      ],
+      "kind": "archive",
+      "url": "https://conda.anaconda.org/conda-forge/osx-64/redis-server-7.4.7-habe0402_0.conda",
+      "sha256": "29bc2e0e3d3d3c769fc2e8a556888e7f2ae1a2d093286239dac786e79a107c10",
+      "sizeBytes": 3850939,
+      "entry": "bin/redis-server",
+      "defaultPort": 26379,
+      "run": {
+        "args": [
+          "{etc}/redis.conf"
+        ],
+        "singleInstance": true,
+        "dataDir": "redis"
+      },
+      "versionSource": {
+        "kind": "static"
+      },
+      "redisOpenSSL": {
+        "url": "https://conda.anaconda.org/conda-forge/osx-64/openssl-3.5.10-hcf23c39_0.conda",
+        "sha256": "b97cefd33152d7d6b5444a7a2fd0a35f9199168cbf5a81fed21bffdd18e24ec2"
+      },
+      "note": "使用 conda-forge 的 macOS 构建，最低要求 macOS 11。"
+    },
+    {
+      "id": "redis",
+      "version": "7.2.11",
+      "category": "cache",
+      "displayName": "Redis",
+      "description": "本机 Redis 缓存服务，附带 redis-cli 和独立 OpenSSL 动态库。",
+      "homepage": "https://redis.io/",
+      "os": [
+        "macos"
+      ],
+      "arch": [
+        "arm64"
+      ],
+      "kind": "archive",
+      "url": "https://conda.anaconda.org/conda-forge/osx-arm64/redis-server-7.2.11-h058a592_0.conda",
+      "sha256": "8b1ceeac5df0072260bf6d85a350d1e4d717198aa6fc3e8c9a7206e20a9d9031",
+      "sizeBytes": 4065282,
+      "entry": "bin/redis-server",
+      "defaultPort": 26379,
+      "run": {
+        "args": [
+          "{etc}/redis.conf"
+        ],
+        "singleInstance": true,
+        "dataDir": "redis"
+      },
+      "versionSource": {
+        "kind": "static"
+      },
+      "redisOpenSSL": {
+        "url": "https://conda.anaconda.org/conda-forge/osx-arm64/openssl-3.5.10-hbc83236_0.conda",
+        "sha256": "f0505bc05209132b50f7256f3c8a379748fcbe5b0d22bf5c7b08825adca28322"
+      },
+      "note": "使用 conda-forge 的 macOS 构建，最低要求 macOS 11。"
+    },
+    {
+      "id": "redis",
+      "version": "7.2.11",
+      "category": "cache",
+      "displayName": "Redis",
+      "description": "本机 Redis 缓存服务，附带 redis-cli 和独立 OpenSSL 动态库。",
+      "homepage": "https://redis.io/",
+      "os": [
+        "macos"
+      ],
+      "arch": [
+        "x64"
+      ],
+      "kind": "archive",
+      "url": "https://conda.anaconda.org/conda-forge/osx-64/redis-server-7.2.11-h0a02e38_0.conda",
+      "sha256": "c3a9cb3b4cdaee3fdddcfdb8aea1e7ad68c621955aab9cdb3516db2abdc3235c",
+      "sizeBytes": 3815679,
+      "entry": "bin/redis-server",
+      "defaultPort": 26379,
+      "run": {
+        "args": [
+          "{etc}/redis.conf"
+        ],
+        "singleInstance": true,
+        "dataDir": "redis"
+      },
+      "versionSource": {
+        "kind": "static"
+      },
+      "redisOpenSSL": {
+        "url": "https://conda.anaconda.org/conda-forge/osx-64/openssl-3.5.10-hcf23c39_0.conda",
+        "sha256": "b97cefd33152d7d6b5444a7a2fd0a35f9199168cbf5a81fed21bffdd18e24ec2"
+      },
+      "note": "使用 conda-forge 的 macOS 构建，最低要求 macOS 11。"
+    },
     {
       "id": "rust",
       "version": "1.100.1",

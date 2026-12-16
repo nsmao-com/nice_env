@@ -92,6 +92,9 @@ func (c *Core) reconcilePackages(ctx context.Context) (any, error) {
 			if !pathWithin(root, resolved) {
 				continue
 			}
+			if pkg.Run != nil && (validatePackageLayout(pkg.Package) != nil || validateServicePrograms(root, pkg.Package, entryInfo) != nil) {
+				continue
+			}
 			key := pkg.ID + "@" + pkg.Version
 			lockDir := filepath.Join(c.Home, "install-locks")
 			if err = managedDirectory(c.Home, lockDir); err != nil {
@@ -120,6 +123,15 @@ func (c *Core) reconcilePackages(ctx context.Context) (any, error) {
 	return result, nil
 }
 func (c *Core) reconcilePackageRecord(ctx context.Context, pkg Package, address, root string, modified time.Time) (map[string]any, bool, error) {
+	if pkg.ID == "redis" && pkg.RedisOpenSSL != nil {
+		if err := validateRedisBundle(root); err != nil {
+			var invalidPackage *AppError
+			if errors.As(err, &invalidPackage) || os.IsNotExist(err) {
+				return nil, false, nil
+			}
+			return nil, false, err
+		}
+	}
 	if pkg.ID == "rust" && strings.HasPrefix(pkg.Entry, "bin/rustc") {
 		if err := validateRustToolchain(root); err != nil {
 			var invalidPackage *AppError

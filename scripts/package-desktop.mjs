@@ -4,6 +4,7 @@ import { existsSync, readFileSync, mkdirSync, mkdtempSync, copyFileSync, writeFi
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const readJSON = (path) => JSON.parse(readFileSync(join(root, path), 'utf8'));
@@ -82,7 +83,21 @@ if (platform === 'win32') {
   symlinkSync('/Applications', join(stage, 'Applications'));
   output = join(releaseDir, `NiceEnv_${version}_macos_${arch}.dmg`);
   if (existsSync(output)) throw new Error(`Installer already exists: ${output}`);
-  run('hdiutil', ['create', '-volname', 'NiceEnv', '-srcfolder', stage, '-ov', '-format', 'UDZO', output]);
+  // macOS runners occasionally leave the disk image device busy after signing.
+  const args = ['create', '-volname', 'NiceEnv', '-srcfolder', stage, '-ov', '-format', 'UDZO', output];
+  for (let attempt = 1; ; attempt++) {
+    const result = spawnSync('hdiutil', args, { cwd: root, env: { ...env, LC_ALL: 'C' }, encoding: 'utf8', stdio: ['ignore', 'inherit', 'pipe'] });
+    if (result.stderr) process.stderr.write(result.stderr);
+    if (result.error) throw result.error;
+    if (result.status === 0) break;
+    if (attempt >= 4 || !/create failed - Resource busy/i.test(result.stderr ?? '')) {
+      throw new Error(`hdiutil create failed (${result.status ?? result.signal})`);
+    }
+    const seconds = 2 ** attempt;
+    console.warn(`DMG device busy; retrying in ${seconds}s (${attempt + 1}/4)`);
+    await delay(seconds * 1000);
+  }
+  run('hdiutil', ['verify', output]);
 }
 const sha = createHash('sha256').update(readFileSync(output)).digest('hex');
 writeFileSync(`${output}.sha256`, `${sha}  ${output.slice(releaseDir.length + 1)}\n`);

@@ -604,11 +604,12 @@ Apache 的隐藏目录保护仅匹配站点文档根内部的目录，允许项�
 ## macOS 套件支持
 
 `manifest/packages.mac.json` 收录了 Node.js、npm、pnpm、Bun、Deno、Python、Go、Rust、Composer、
-MySQL、MongoDB、MongoDB Database Tools、mongosh、mihomo、NATS、Mailpit、etcd 和 Caddy。
+MySQL、MongoDB、MongoDB Database Tools、mongosh、Redis、mihomo、NATS、Mailpit、etcd 和 Caddy。
 具体版本按 Apple Silicon 或 Intel 架构筛选。Composer 需要本机已有可用的 PHP。
+Redis 7.2.11 和 7.4.7 随包安装对应架构的 redis-cli 和 OpenSSL 动态库，不依赖 Homebrew。
 
 发布流程在两种 macOS 架构上检查套件安装与卸载，执行 Bun、Deno 示例，并验证
-Mailpit、etcd 和 Caddy 的启动、重启及停止。PHP、Nginx、Redis、Apache 和 PostgreSQL
+Mailpit、etcd、Redis 和 Caddy 的启动、重启及停止，以及 Redis 的 RDB 备份恢复。PHP、Nginx、Apache 和 PostgreSQL
 暂未收录可验证的 macOS 安装包。
 
 ## 安装形态与数据目录

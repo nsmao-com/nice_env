@@ -84,11 +84,13 @@ jobs:
         run: |
           set -euo pipefail
           go build -mod=readonly -o "$RUNNER_TEMP/niceenv-cli" ./cmd/niceenv-cli
-          node - <<'NODE'
-          const { execFileSync } = require('node:child_process');
-          const { mkdtempSync, existsSync, realpathSync, unlinkSync } = require('node:fs');
-          const { join, dirname } = require('node:path');
-          const assert = require('node:assert/strict');
+          node --input-type=module - <<'NODE'
+          import { execFileSync, spawn, spawnSync } from 'node:child_process';
+          import { mkdtempSync, existsSync, realpathSync, renameSync, unlinkSync } from 'node:fs';
+          import { once } from 'node:events';
+          import { createInterface } from 'node:readline';
+          import { join, dirname } from 'node:path';
+          import assert from 'node:assert/strict';
           const home = mkdtempSync(join(process.env.RUNNER_TEMP, 'NiceEnv [中文 '));
           const call = (command, args = {}) => JSON.parse(execFileSync(join(process.env.RUNNER_TEMP, 'niceenv-cli'),
             ['-niceenv-data-home', home, '-command', command, '-stdin'], {input: JSON.stringify(args), encoding: 'utf8'}));
@@ -164,6 +166,69 @@ jobs:
             call('uninstall_package', {id: `rust@${version}`});
             assert(!existsSync(installPath));
           }
+          for (const version of ['7.2.11', '7.4.7']) {
+            const id = `redis@${version}`;
+            const port = 38179;
+            const { installPath } = call('install_package', {id});
+            for (const tool of ['redis-server', 'redis-cli']) {
+              const value = execFileSync(join(installPath, 'bin', tool), ['--version'], {encoding: 'utf8', cwd: home});
+              assert(value.includes(version), value);
+            }
+            const lib = join(installPath, 'lib', 'libssl.3.dylib');
+            renameSync(lib, `${lib}.held`);
+            try {
+              const missing = spawnSync(join(process.env.RUNNER_TEMP, 'niceenv-cli'),
+                ['-niceenv-data-home', home, '-command', 'start_service', '-stdin'],
+                {input: JSON.stringify({id: 'redis', expectedVersion: version}), encoding: 'utf8'});
+              assert.notEqual(missing.status, 0);
+              assert.match(missing.stderr, /REDIS_COMPONENT_MISSING/);
+            } finally {
+              renameSync(`${lib}.held`, lib);
+            }
+            const proc = spawn(join(process.env.RUNNER_TEMP, 'niceenv-cli'), ['-niceenv-data-home', home, '-batch'], {
+              stdio: ['pipe', 'pipe', 'inherit'], timeout: 150000,
+            });
+            const closed = once(proc, 'close');
+            const lines = createInterface({input: proc.stdout})[Symbol.asyncIterator]();
+            const run = async (command, args = {}) => {
+              proc.stdin.write(JSON.stringify({command, args}) + '\n');
+              const line = await lines.next();
+              assert(!line.done, `${id} ${command}: CLI exited`);
+              const {result, error} = JSON.parse(line.value);
+              assert(!error, `${id} ${command}: ${JSON.stringify(error)}`);
+              return result;
+            };
+            const redis = (...args) => execFileSync(join(installPath, 'bin', 'redis-cli'),
+              ['-h', '127.0.0.1', '-p', String(port), '--raw', ...args], {cwd: home, encoding: 'utf8', timeout: 10000}).trim();
+            const service = {id: 'redis', expectedVersion: version};
+            const key = `niceenv:verify:${version}`;
+            try {
+              await run('set_port_override', {key: 'redis', port});
+              await run('start_service', service);
+              const stats = await run('redis_stats', {version});
+              assert(stats.reachable && stats.port === port);
+              assert.equal(redis('CONFIG', 'GET', 'maxmemory'), 'maxmemory\n268435456');
+              assert.equal(redis('SET', key, 'original'), 'OK');
+              const backup = await run('redis_backup_create', {version});
+              assert(backup.sizeBytes > 0 && backup.sha256.length === 64);
+              assert.equal(redis('SET', key, 'changed'), 'OK');
+              await run('restart_service', service);
+              assert.equal(redis('GET', key), 'changed');
+              await run('stop_service', service);
+              const preview = await run('redis_restore_preview', {version, id: backup.id});
+              const restored = await run('redis_backup_restore', {version, id: backup.id, revision: preview.revision, confirmation: `Redis ${version}`});
+              assert(existsSync(restored.target) && restored.safetyBackup?.id);
+              await run('start_service', service);
+              assert.equal(redis('GET', key), 'original');
+              await run('stop_service', service);
+              assert.equal((await run('list_service_status')).find(s => s.id === 'redis').state, 'stopped');
+            } finally {
+              proc.stdin.end();
+              assert.equal((await closed)[0], 0);
+            }
+            call('uninstall_package', {id});
+            assert(!existsSync(installPath));
+          }
           for (const [name, version, port] of [
             ['bun', '1.4.2'], ['deno', '2.9.7'], ['mailpit', '1.31.3', 38125],
             ['etcd', '3.7.2', 38279], ['caddy', '2.11.4', 38380],
@@ -214,7 +279,6 @@ jobs:
               execFileSync('/bin/sh', ['-n', cli]);
               const entry = call('terminal_environment').entries.find(e => e.id === name);
               assert(entry && realpathSync(entry.binDir) === realpathSync(installPath));
-              const { spawnSync } = require('node:child_process');
               if (spawnSync('php', ['-v']).status === 0) {
                 const output = execFileSync(cli, ['--version', '--no-ansi'], {encoding: 'utf8'});
                 assert(output.includes(version));

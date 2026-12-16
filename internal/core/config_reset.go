@@ -49,10 +49,11 @@ func defaultMySQLConfig(r *resolvedService) (string, error) {
 }
 
 func defaultRedisConfig(r *resolvedService) (string, error) {
-	dir, err := phpIniQuote(r.data)
-	if err != nil {
-		return "", err
+	value := filepath.ToSlash(DisplayPath(r.data))
+	if strings.ContainsAny(value, "\r\n\x00") {
+		return "", invalid("Redis 数据目录中包含无效的控制字符")
 	}
+	dir := `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(value) + `"`
 	return fmt.Sprintf("# NiceEnv Redis configuration\nbind 127.0.0.1\nprotected-mode yes\nport %d\ndaemonize no\ndatabases 16\nsave \"\"\nappendonly no\nmaxmemory 256mb\nmaxmemory-policy allkeys-lru\ndir %s\ndbfilename dump.rdb\nlogfile \"\"\n", r.port, dir), nil
 }
 

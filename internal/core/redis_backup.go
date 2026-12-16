@@ -782,7 +782,15 @@ func (c *Core) createRedisBackup(ctx context.Context, version string) (any, erro
 		return nil, err
 	}
 	expected := filepath.Join(c.Home, "data", "redis")
-	if !sameLocalPath(redisNativePath(actualDir), expected) {
+	// Redis reports getcwd(), which can resolve /var to /private/var on macOS.
+	// Keep reading only from the managed directory, never the reported path.
+	actual := redisNativePath(actualDir)
+	if !filepath.IsAbs(actual) || !strings.EqualFold(filepath.VolumeName(DisplayPath(actual)), filepath.VolumeName(DisplayPath(expected))) {
+		return nil, invalid("Redis 实际持久化目录与受管目录不符")
+	}
+	actualInfo, actualErr := os.Stat(actual)
+	expectedInfo, expectedErr := os.Lstat(expected)
+	if actualErr != nil || expectedErr != nil || !expectedInfo.IsDir() || !os.SameFile(actualInfo, expectedInfo) {
 		return nil, invalid("Redis 实际持久化目录与受管目录不符")
 	}
 	filename, err := configGet("dbfilename")

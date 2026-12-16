@@ -33,6 +33,15 @@ func validatePackageLayout(pkg Package) error {
 	if run == nil {
 		return nil
 	}
+	if runtime.GOOS == "windows" && !windowsServiceProgram(pkg.Entry) {
+		return bad("entry")
+	}
+	if (run.InitBin != "" || run.InitMarker != "") && len(run.InitArgs) == 0 {
+		return bad("run.initArgs")
+	}
+	if runtime.GOOS == "windows" && run.InitBin != "" && !windowsServiceProgram(run.InitBin) {
+		return bad("run.initBin")
+	}
 	if run.Health != "" && run.Health != "tcp" && run.Health != "process" && run.Health != "none" {
 		return bad("run.health")
 	}
@@ -85,6 +94,46 @@ func validatePackageLayout(pkg Package) error {
 		if err != nil || !check(run.Cwd) || !filepath.IsAbs(cwd) {
 			return bad("run.cwd")
 		}
+	}
+	return nil
+}
+
+func windowsServiceProgram(name string) bool {
+	ext := strings.ToLower(filepath.Ext(name))
+	return ext == ".exe" || ext == ".bat" || ext == ".cmd"
+}
+
+// Both fresh installs and recovered snapshots must have a usable service and
+// initializer. Look up relative names inside the package, including parent links.
+func validateServicePrograms(dir string, pkg Package, entry os.FileInfo) error {
+	if pkg.Run == nil {
+		return nil
+	}
+	if runtime.GOOS != "windows" && entry.Mode().Perm()&0111 == 0 {
+		return &AppError{Code: "ENTRY_NOT_EXECUTABLE", Message: "服务入口没有执行权限", Detail: pkg.Entry}
+	}
+	if pkg.Run.InitBin == "" {
+		return nil
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	program, err := relativePath(".", pkg.Entry)
+	if err != nil {
+		return err
+	}
+	name, err := relativePath(filepath.Dir(program), pkg.Run.InitBin)
+	if err != nil {
+		return err
+	}
+	info, err := root.Lstat(name)
+	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
+		return &AppError{Code: "ENTRY_MISSING", Message: "套件缺少可用的服务初始化程序", Detail: pkg.ID + "@" + pkg.Version + "：" + name}
+	}
+	if runtime.GOOS != "windows" && info.Mode().Perm()&0111 == 0 {
+		return &AppError{Code: "ENTRY_NOT_EXECUTABLE", Message: "服务初始化程序没有执行权限", Detail: name}
 	}
 	return nil
 }

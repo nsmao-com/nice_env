@@ -113,6 +113,10 @@ func loadCatalog(home string) (Catalog, error) {
 			if !safePart(id) || !safePart(version) || canonicalVersion(version) == "" {
 				continue
 			}
+			// Older manifests paired a fixed checksum with the rolling dist URL.
+			if id == "rust" && entry["url"] == rustupLatestURL && safePart(canonicalVersion(version)) {
+				entry["url"] = rustupArchiveURL(canonicalVersion(version))
+			}
 			key := packageKey(entry)
 			if _, found := entries[key]; !found {
 				order = append(order, key)

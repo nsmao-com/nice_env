@@ -17,6 +17,12 @@ import (
 
 type upstreamObject map[string]any
 
+const rustupLatestURL = "https://static.rust-lang.org/rustup/dist/x86_64-pc-windows-msvc/rustup-init.exe"
+
+func rustupArchiveURL(version string) string {
+	return "https://static.rust-lang.org/rustup/archive/" + version + "/x86_64-pc-windows-msvc/rustup-init.exe"
+}
+
 func object(v any) upstreamObject { m, _ := v.(map[string]any); return m }
 func array(v any) []any           { a, _ := v.([]any); return a }
 func textValue(v any) string      { s, _ := v.(string); return s }
@@ -473,9 +479,20 @@ func fetchOtherVersions(ctx context.Context, template map[string]any, source ver
 		if err != nil {
 			return nil, err
 		}
-		match := regexp.MustCompile(`(?m)^version\s*=\s*['"]([\d.]+)['"]`).FindStringSubmatch(string(data))
+		match := regexp.MustCompile(`(?m)^version\s*=\s*['"](\d+\.\d+\.\d+)['"]`).FindStringSubmatch(string(data))
 		if len(match) > 1 {
-			add(match[1], "https://static.rust-lang.org/rustup/dist/x86_64-pc-windows-msvc/rustup-init.exe").Note = "rustup installer"
+			address := rustupArchiveURL(match[1])
+			checksum, err := upstreamGet(ctx, address+".sha256")
+			if err != nil {
+				return nil, err
+			}
+			digest := validHash(strings.TrimSpace(string(checksum)))
+			if digest == "" {
+				return nil, invalid("rustup 官方安装器校验值无效，请稍后刷新版本列表")
+			}
+			item := add(match[1], address)
+			item.SHA256 = digest
+			item.Note = "rustup installer"
 		}
 	case "python":
 		data, err := upstreamGet(ctx, "https://www.python.org/ftp/python/")

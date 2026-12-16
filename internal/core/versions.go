@@ -87,6 +87,13 @@ func (c *Core) readVersionCache(ctx context.Context, key, id string, source vers
 	if out.Remote == nil {
 		out.Remote = []remoteVersion{}
 	}
+	if id == "rust" {
+		for _, item := range out.Remote {
+			if item.URL == rustupLatestURL {
+				return versionCatalog{ID: id, Remote: []remoteVersion{}}, nil
+			}
+		}
+	}
 	if id == "mongodb" && runtime.GOOS == "darwin" {
 		for index, item := range out.Remote {
 			out.Remote[index].Kind = archiveKind(item.URL)

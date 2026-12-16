@@ -71,11 +71,14 @@ func parseRemoteManifest(data []byte) (Catalog, error) {
 		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
 			return catalog, invalid("套件下载地址必须使用 HTTPS 且不含凭据")
 		}
-		if run := entry["run"]; run != nil {
-			encoded, err := json.Marshal(run)
-			var spec RunSpec
-			if err != nil || json.Unmarshal(encoded, &spec) != nil {
+		if compatible(entry) {
+			encoded, err := json.Marshal(entry)
+			var pkg Package
+			if err != nil || json.Unmarshal(encoded, &pkg) != nil {
 				return catalog, invalid("服务启动描述无效")
+			}
+			if err := validatePackageLayout(pkg); err != nil {
+				return catalog, err
 			}
 		}
 	}
@@ -191,7 +194,7 @@ func (c *Core) registerRemoteManifest() {
 			return nil, err
 		}
 		modules := []map[string]any{}
-		paths, err := filepath.Glob(filepath.Join(c.Home, "user-modules", "*.json"))
+		paths, err := globUnder(c.Home, "user-modules/*.json")
 		if err != nil {
 			return nil, err
 		}

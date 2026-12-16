@@ -47,6 +47,12 @@ func (c *Core) prepareMySQL(ctx context.Context, e *serviceEntry, r *resolvedSer
 	r.args = []string{"--defaults-file=" + DisplayPath(path), "--basedir=" + DisplayPath(base), "--datadir=" + DisplayPath(r.data), "--port=" + strconv.Itoa(r.port)}
 	if runtime.GOOS == "windows" {
 		r.args = append(r.args, "--console")
+		// MySQL's Windows monitor can truncate Unicode arguments when relaunching
+		// mysqld. NiceEnv already owns and monitors the server process.
+		major, _ := strconv.Atoi(strings.SplitN(canonicalVersion(e.pkg.Version), ".", 2)[0])
+		if major >= 8 {
+			r.args = append(r.args, "--no-monitor")
+		}
 	}
 	r.stopArgs = nil
 	files, err := os.ReadDir(r.data)
@@ -167,21 +173,13 @@ func (c *Core) mysqlConnection(ctx context.Context, e *serviceEntry, password st
 	db.SetMaxIdleConns(1)
 	db.SetConnMaxLifetime(time.Minute)
 	var data string
-	if err = db.QueryRowContext(ctx, "SELECT @@datadir").Scan(&data); err != nil {
+	if err = db.QueryRowContext(ctx, "SELECT CAST(@@datadir AS BINARY)").Scan(&data); err != nil {
 		db.Close()
 		return nil, &AppError{Code: "MYSQL_AUTH_FAILED", Message: "无法验证数据库 root 凭据", Detail: err.Error()}
 	}
-	canonical := func(p string) string {
-		p = filepath.Clean(DisplayPath(p))
-		if resolved, err := filepath.EvalSymlinks(p); err == nil {
-			p = resolved
-		}
-		if runtime.GOOS == "windows" {
-			p = strings.ToLower(p)
-		}
-		return p
-	}
-	if canonical(data) != canonical(r.data) {
+	actual, statErr := os.Stat(filepath.Clean(mysqlDataPath(data)))
+	expected, expectedErr := os.Stat(r.data)
+	if statErr != nil || expectedErr != nil || !actual.IsDir() || !os.SameFile(actual, expected) {
 		db.Close()
 		return nil, &AppError{Code: "MYSQL_INSTANCE_MISMATCH", Message: "数据库实际数据目录与当前实例不一致，已拒绝操作"}
 	}

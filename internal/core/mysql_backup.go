@@ -204,7 +204,7 @@ func (c *Core) mysqlClient(ctx context.Context, program, directory, host string,
 	arguments := append([]string{"--defaults-file=" + DisplayPath(passfile)}, args...)
 	remove := []string{"MYSQL_PWD", "MYSQL_HOST", "MYSQL_TCP_PORT", "MYSQL_UNIX_PORT", "MYSQL_HOME", "MARIADB_HOME", "LIBMYSQL_PLUGIN_DIR"}
 	diagnostic := process.NewLimitedBuffer(64 * 1024)
-	child, err := process.Start(ctx, process.Spec{Program: program, Directory: directory, Args: arguments, Stdin: input, Stdout: output, Stderr: diagnostic, RemoveEnvironment: remove, Environment: map[string]string{"MYSQL_TEST_LOGIN_FILE": filepath.Join(private, "absent-login.cnf")}})
+	child, err := process.Start(ctx, process.Spec{Program: program, Directory: directory, Args: arguments, Stdin: input, Stdout: output, Stderr: diagnostic, RemoveEnvironment: remove, Environment: map[string]string{"MYSQL_TEST_LOGIN_FILE": DisplayPath(filepath.Join(private, "absent-login.cnf"))}})
 	if err != nil {
 		return err
 	}

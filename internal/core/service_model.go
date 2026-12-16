@@ -320,7 +320,7 @@ func (c *Core) servicePortOverride(ctx context.Context, id, pkg string) (string,
 
 // Refuse symlink/reparse redirection for paths written by service preparation.
 func managedDirectory(home, path string) error {
-	rel, err := filepath.Rel(home, path)
+	rel, err := filepath.Rel(DisplayPath(home), DisplayPath(path))
 	if err != nil || !filepath.IsLocal(rel) {
 		return invalid("服务目录超出应用数据目录")
 	}
@@ -346,8 +346,7 @@ func managedDirectory(home, path string) error {
 		if err != nil {
 			return err
 		}
-		inside, err := filepath.Rel(home, resolved)
-		if err != nil || !filepath.IsLocal(inside) {
+		if !pathWithin(home, resolved) {
 			return invalid("服务目录重定向到应用目录之外")
 		}
 	}

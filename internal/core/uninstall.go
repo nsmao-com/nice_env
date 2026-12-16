@@ -56,8 +56,7 @@ func (c *Core) uninstallPreview(ctx context.Context, key string) (uninstallPrevi
 	}
 	runtimeDir := filepath.Join(c.Home, "runtimes", id, version)
 	// Never recursively remove a path imported from an external installation.
-	rel, err := filepath.Rel(runtimeDir, DisplayPath(target.Install.InstallPath))
-	if err != nil || rel != "." {
+	if !sameLocalPath(runtimeDir, target.Install.InstallPath) {
 		return out, target, &AppError{Code: "INVALID_PACKAGE_PATH", Message: "安装目录不在此版本的受管目录内，未允许卸载"}
 	}
 	out.RuntimePath = Path(runtimeDir)
@@ -259,8 +258,7 @@ func (c *Core) uninstallPackage(ctx context.Context, key string) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		rel, err := filepath.Rel(path, DisplayPath(actual))
-		if err != nil || rel != "." {
+		if !sameLocalPath(path, actual) {
 			return nil, invalid("运行时目录经过链接重定向，未卸载")
 		}
 	}

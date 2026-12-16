@@ -440,6 +440,11 @@ func (c *Core) startServiceAttempt(ctx context.Context, e *serviceEntry, automat
 	}()
 	if err = c.waitServiceReady(ctx, e, r, child); err != nil {
 		c.serviceError(e, err)
+		select {
+		case <-child.Done():
+			return err
+		default:
+		}
 		if e.pkg.ID == "consul" {
 			return &AppError{Code: "CONSUL_START_PENDING", Message: "Consul 尚未完成端口与 leader 检查，进程仍由应用管理，请检查日志后停止或重试", Detail: err.Error()}
 		}
@@ -508,6 +513,9 @@ func (c *Core) startServiceAttempt(ctx context.Context, e *serviceEntry, automat
 }
 
 func (c *Core) waitServiceReady(ctx context.Context, e *serviceEntry, r *resolvedService, child *process.Child) error {
+	if e.pkg.Run.Health == "none" && !isMySQLEngine(e.pkg.ID) {
+		return ctx.Err()
+	}
 	seconds := e.pkg.Run.HealthTimeoutSec
 	if seconds == 0 {
 		seconds = 15
@@ -523,7 +531,7 @@ func (c *Core) waitServiceReady(ctx context.Context, e *serviceEntry, r *resolve
 	ticker := time.NewTicker(250 * time.Millisecond)
 	defer ticker.Stop()
 	var consulStable time.Time
-	processOnly := e.pkg.Run.Health == "process"
+	processOnly := e.pkg.Run.Health == "process" && !isMySQLEngine(e.pkg.ID)
 	if !processOnly && r.port == 0 {
 		return invalid("TCP 服务没有声明端口")
 	}

@@ -5,10 +5,89 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
+	"runtime"
+	"strings"
 	"time"
 
 	"niceenv/internal/process"
 )
+
+var argumentPlaceholder = regexp.MustCompile(`\{[a-zA-Z][a-zA-Z0-9_+-]*\}`)
+
+func validatePackageLayout(pkg Package) error {
+	bad := func(field string) error {
+		return &AppError{Code: "MANIFEST_INVALID", Message: "套件 " + pkg.ID + " 的安装或启动参数无效：" + field, Hint: "请刷新套件清单，或检查自定义模块的对应字段。"}
+	}
+	validPath := func(value string) bool {
+		if strings.TrimSpace(value) == "" || strings.ContainsAny(value, "\r\n{}") || runtime.GOOS == "windows" && strings.ContainsAny(value, `<>"|?*`) {
+			return false
+		}
+		clean, err := relativePath(".", value)
+		return err == nil && clean != "." && filepath.IsLocal(clean)
+	}
+	if !validPath(pkg.Entry) {
+		return bad("entry")
+	}
+	run := pkg.Run
+	if run == nil {
+		return nil
+	}
+	if run.Health != "" && run.Health != "tcp" && run.Health != "process" && run.Health != "none" {
+		return bad("run.health")
+	}
+	if pkg.DefaultPort < 0 || pkg.DefaultPort > 65535 || pkg.DefaultPort == 0 && run.Health != "process" && run.Health != "none" {
+		return bad("defaultPort")
+	}
+	if run.HealthTimeoutSec < 0 || run.HealthTimeoutSec > 300 {
+		return bad("run.healthTimeoutSec")
+	}
+	if run.ConfigTemplate != "" && run.ConfigFile == "" {
+		return bad("run.configFile")
+	}
+	for field, value := range map[string]string{"dataDir": run.DataDir, "configFile": run.ConfigFile, "initMarker": run.InitMarker, "initBin": run.InitBin} {
+		if value != "" && !validPath(value) {
+			return bad("run." + field)
+		}
+	}
+	for _, directory := range run.InitDirs {
+		if !validPath(directory) {
+			return bad("run.initDirs")
+		}
+	}
+	preview := resolvedService{port: pkg.DefaultPort, httpPort: 80, program: filepath.Join(os.TempDir(), "bin", "program"), data: os.TempDir(), etc: os.TempDir(), log: os.TempDir()}
+	check := func(value string) bool {
+		if strings.ContainsRune(value, 0) {
+			return false
+		}
+		for _, token := range argumentPlaceholder.FindAllString(value, -1) {
+			if !serviceToken.MatchString(token) {
+				return false
+			}
+		}
+		_, err := preview.expand(value)
+		return err == nil
+	}
+	for field, args := range map[string][]string{"args": run.Args, "stopArgs": run.StopArgs, "initArgs": run.InitArgs} {
+		for _, arg := range args {
+			if !check(arg) {
+				return bad("run." + field)
+			}
+		}
+	}
+	for key, value := range run.Env {
+		if key == "" || strings.ContainsAny(key, "=\x00") || !check(value) {
+			return bad("run.env")
+		}
+	}
+	if run.Cwd != "" {
+		cwd, err := preview.expand(run.Cwd)
+		if err != nil || !check(run.Cwd) || !filepath.IsAbs(cwd) {
+			return bad("run.cwd")
+		}
+	}
+	return nil
+}
 
 func (c *Core) prepareManifestService(ctx context.Context, e *serviceEntry, r *resolvedService) error {
 	if isMySQLEngine(e.pkg.ID) {

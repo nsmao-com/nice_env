@@ -87,6 +87,11 @@ func (c *Core) readVersionCache(ctx context.Context, key, id string, source vers
 	if out.Remote == nil {
 		out.Remote = []remoteVersion{}
 	}
+	if id == "mongodb" && runtime.GOOS == "darwin" {
+		for index, item := range out.Remote {
+			out.Remote[index].Kind = archiveKind(item.URL)
+		}
+	}
 	if id == "npm" || id == "pnpm" {
 		out.Remote, err = normalizeVersions(out.Remote, source)
 		if err != nil {
@@ -262,7 +267,7 @@ func archiveKind(address string) string {
 		return "archive"
 	case strings.HasSuffix(address, ".7z"):
 		return "sevenzip"
-	case strings.HasSuffix(address, ".gz"):
+	case strings.HasSuffix(address, ".gz"), strings.HasSuffix(address, ".tgz"):
 		return "targz"
 	default:
 		return "binary"

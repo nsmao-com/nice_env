@@ -20,7 +20,7 @@ import (
 	"niceenv/internal/process"
 )
 
-var version = "2.0.10-dev"
+var version = "2.0.11-dev"
 
 func main() {
 	if handled, err := process.RunConsoleHelper(os.Args[1:]); handled {
@@ -131,7 +131,7 @@ func runBatch(schedulers bool) (resultErr error) {
 		if err = json.Unmarshal(scanner.Bytes(), &request); err != nil {
 			return &core.AppError{Code: "INVALID_ARGUMENT", Message: "每行必须为包含 command 和 args 的 JSON"}
 		}
-		callCtx, callCancel := context.WithTimeout(ctx, 5*time.Minute)
+		callCtx, callCancel := context.WithTimeout(ctx, commandTimeout(request.Command, 5*time.Minute))
 		result, callErr := backend.Invoke(callCtx, request.Command, request.Args)
 		callCancel()
 		response := map[string]any{"result": result}
@@ -145,8 +145,18 @@ func runBatch(schedulers bool) (resultErr error) {
 	return scanner.Err()
 }
 
+func commandTimeout(command string, fallback time.Duration) time.Duration {
+	switch command {
+	case "install_package":
+		return 30 * time.Minute
+	case "version_catalogs", "version_catalog", "start_service", "restart_service":
+		return max(fallback, 5*time.Minute)
+	}
+	return fallback
+}
+
 func run(command, input string, stdin, remote bool) error {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), commandTimeout(command, 30*time.Second))
 	defer cancel()
 	args := json.RawMessage(input)
 	if stdin {

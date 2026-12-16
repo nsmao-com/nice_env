@@ -298,10 +298,10 @@ func (c *Core) prepareNginx(ctx context.Context, e *serviceEntry, r *resolvedSer
 	}
 	text := previous
 	if !exists {
-		if strings.ContainsAny(filepath.ToSlash(r.etc), "*?[") {
-			return invalid("Nginx include 目录含 glob 特殊字符，请选择不含这些字符的数据目录")
+		text, err = defaultNginxConfig(r)
+		if err != nil {
+			return err
 		}
-		text = fmt.Sprintf("worker_processes 1;\nerror_log %s;\npid %s;\nevents { worker_connections 1024; }\nhttp {\n    include %s;\n    default_type application/octet-stream;\n    access_log off;\n    server { listen 127.0.0.1:%d; server_name localhost; location / { return 200 'NiceEnv'; } }\n    include %s;\n}\n", nginxQuote(filepath.Join(filepath.Dir(r.log), "error.log")), nginxQuote(filepath.Join(r.etc, "nginx.pid")), nginxQuote(filepath.Join(filepath.Dir(r.program), "conf", "mime.types")), r.port, nginxQuote(filepath.Join(r.etc, "sites", "*.conf")))
 	}
 	enabled, err := c.webNetworkMode(ctx, "nginx")
 	if err != nil {
@@ -351,6 +351,8 @@ func nginxCommandPaths(program, config string) (string, []string, error) {
 	if runtime.GOOS != "windows" {
 		return root, []string{"-p", DisplayPath(root) + string(filepath.Separator), "-c", DisplayPath(config)}, nil
 	}
+	root = DisplayPath(root)
+	config = DisplayPath(config)
 	cwd := root
 	for {
 		rel, err := filepath.Rel(cwd, config)

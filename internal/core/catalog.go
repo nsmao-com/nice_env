@@ -72,7 +72,7 @@ func loadCatalog(home string) (Catalog, error) {
 		return result, err
 	}
 	layers := []string{filepath.Join(home, "etc", "manifest.json")}
-	users, err := filepath.Glob(filepath.Join(home, "user-modules", "*.json"))
+	users, err := globUnder(home, "user-modules/*.json")
 	if err != nil {
 		return result, err
 	}
@@ -85,10 +85,12 @@ func loadCatalog(home string) (Catalog, error) {
 			if !compatible(entry) {
 				continue
 			}
-			key := packageKey(entry)
-			if key == "@" || strings.HasPrefix(key, "@") {
+			id, _ := entry["id"].(string)
+			version, _ := entry["version"].(string)
+			if !safePart(id) || !safePart(version) || canonicalVersion(version) == "" {
 				continue
 			}
+			key := packageKey(entry)
 			if _, found := entries[key]; !found {
 				order = append(order, key)
 			}

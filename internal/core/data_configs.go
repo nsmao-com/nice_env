@@ -86,6 +86,7 @@ func moveSensitiveKey(raw string) bool {
 }
 
 func rebaseDataConfigs(ctx context.Context, root, source, target string, protected ...string) (int64, error) {
+	source = DisplayPath(source)
 	r := dataPathRebase{source, target}
 	count := int64(0)
 	nginx, err := planWebConfigMove(ctx, root, r, nil)
@@ -98,7 +99,7 @@ func rebaseDataConfigs(ctx context.Context, root, source, target string, protect
 	// These services keep editable config beside their state. Never scan the
 	// PostgreSQL database files or Tomcat webapps as configuration text.
 	for _, pattern := range []string{"data/tomcat/*/conf", "data/postgresql/*/postgresql.conf", "data/postgresql/*/postgresql.auto.conf", "data/postgresql/*/pg_hba.conf", "data/postgresql/*/pg_ident.conf"} {
-		matches, err := filepath.Glob(filepath.Join(root, filepath.FromSlash(pattern)))
+		matches, err := globUnder(root, pattern)
 		if err != nil {
 			return count, err
 		}

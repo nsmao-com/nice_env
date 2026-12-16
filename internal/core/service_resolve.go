@@ -164,7 +164,7 @@ func (c *Core) resolveService(ctx context.Context, e *serviceEntry) (*resolvedSe
 			return nil, invalid("Web 端口无效")
 		}
 	}
-	if p.Run.Health != "" && p.Run.Health != "tcp" && p.Run.Health != "process" {
+	if p.Run.Health != "" && p.Run.Health != "tcp" && p.Run.Health != "process" && p.Run.Health != "none" {
 		return nil, invalid("不支持的服务健康检查类型")
 	}
 	if r.args, err = r.expandArgs(p.Run.Args); err != nil {

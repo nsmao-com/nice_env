@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -164,6 +165,9 @@ func (c *Core) installPackage(parent context.Context, key, request string) (resu
 	if !safePart(pkg.Version) {
 		return nil, invalid("套件版本无效")
 	}
+	if err = validatePackageLayout(pkg.Package); err != nil {
+		return nil, err
+	}
 	if pkg.Kind != "archive" && pkg.Kind != "targz" && pkg.Kind != "binary" && pkg.Kind != "sevenzip" {
 		return nil, &AppError{Code: "ARCHIVE_FORMAT_UNSUPPORTED", Message: "套件清单的压缩格式不受支持，请刷新清单"}
 	}
@@ -254,6 +258,26 @@ func (c *Core) installPackage(parent context.Context, key, request string) (resu
 		}
 	}
 	if err = c.downloadPackage(ctx, key, request, pkg.URL, pkg.SHA256, pkg.SizeBytes, archive); err != nil {
+		var downloadErr *AppError
+		fallback := officialArchiveURL(pkg.ID, pkg.Version, pkg.URL)
+		if fallback == "" || !errors.As(err, &downloadErr) || downloadErr.Code != "DOWNLOAD_HTTP" {
+			return nil, err
+		}
+		status, _, _ := strings.Cut(downloadErr.Detail, " ")
+		if status != "404" && status != "410" {
+			return nil, err
+		}
+		if err = c.downloadPackage(ctx, key, request, fallback, pkg.SHA256, pkg.SizeBytes, archive); err != nil {
+			return nil, err
+		}
+		entry = maps.Clone(entry)
+		entry["url"] = fallback
+		bytes, err = json.Marshal(entry)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if err = ctx.Err(); err != nil {
 		return nil, err
 	}
 	if pkg.ID == "npm" || pkg.ID == "pnpm" {
@@ -278,11 +302,20 @@ func (c *Core) installPackage(parent context.Context, key, request string) (resu
 	if err != nil {
 		return nil, err
 	}
-	info, err := os.Stat(program)
+	info, err := os.Lstat(program)
 	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
-		return nil, &AppError{Code: "ENTRY_MISSING", Message: "解压后找不到清单声明的入口文件，未发布安装"}
+		return nil, &AppError{Code: "ENTRY_MISSING", Message: "解压后找不到清单声明的入口文件，未发布安装", Detail: key + "：" + pkg.Entry}
 	}
-	if err = os.WriteFile(filepath.Join(prepared, ".niceenv-package.json"), bytes, 0600); err != nil {
+	if pkg.Run != nil && pkg.Run.InitBin != "" {
+		initProgram, err := relativePath(filepath.Dir(program), pkg.Run.InitBin)
+		if err != nil {
+			return nil, err
+		}
+		if initInfo, err := os.Lstat(initProgram); err != nil || !initInfo.Mode().IsRegular() || initInfo.Size() == 0 {
+			return nil, &AppError{Code: "ENTRY_MISSING", Message: "解压后找不到服务初始化程序，未发布安装", Hint: key + "：" + pkg.Run.InitBin}
+		}
+	}
+	if err = atomicWrite(filepath.Join(prepared, ".niceenv-package.json"), bytes); err != nil {
 		return nil, err
 	}
 	if pkg.ID == "qdrant" {
@@ -367,6 +400,34 @@ func (c *Core) installPackage(parent context.Context, key, request string) (resu
 	}
 	c.installProgress(key, request, "installed", 0, 0, 0, "")
 	return result, nil
+}
+
+func officialArchiveURL(id, version, address string) string {
+	const phpBase = "https://downloads.php.net/~windows/releases/"
+	const mysqlBase = "https://cdn.mysql.com/"
+	if id == "tomcat" {
+		major, _, found := strings.Cut(version, ".")
+		file := "tomcat/tomcat-" + major + "/v" + version + "/bin/apache-tomcat-" + version + "-windows-x64.zip"
+		if found && address == "https://downloads.apache.org/"+file {
+			return "https://archive.apache.org/dist/" + file
+		}
+	}
+	if id == "php" && strings.HasPrefix(address, phpBase+"php-"+version+"-Win32-") && strings.HasSuffix(address, "-x64.zip") {
+		name := strings.TrimPrefix(address, phpBase)
+		if !strings.ContainsAny(name, `/\?#%`) {
+			return phpBase + "archives/" + name
+		}
+	}
+	if id == "mysql" && strings.HasPrefix(address, mysqlBase) {
+		if strings.Count(version, ".") == 2 {
+			branch := version[:strings.LastIndexByte(version, '.')]
+			file, ok := strings.CutPrefix(strings.TrimLeft(strings.TrimPrefix(address, mysqlBase), "/"), "Downloads/MySQL-"+branch+"/")
+			if ok && strings.HasPrefix(file, "mysql-"+version+"-") && !strings.ContainsAny(file, `/\?#%`) {
+				return mysqlBase + "archives/mysql-" + branch + "/" + file
+			}
+		}
+	}
+	return ""
 }
 
 func (c *Core) downloadPackage(ctx context.Context, key, request, address, checksum string, expected int64, target string) error {

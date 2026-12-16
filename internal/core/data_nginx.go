@@ -248,7 +248,7 @@ func planNginxMove(ctx context.Context, root string, rebase dataPathRebase, over
 		return nil, err
 	}
 	for _, pattern := range []string{"*.conf", "*.conf.disabled"} {
-		sites, err := filepath.Glob(filepath.Join(root, "etc", "nginx", "sites", pattern))
+		sites, err := globUnder(root, "etc/nginx/sites/"+pattern)
 		if err != nil {
 			return nil, err
 		}

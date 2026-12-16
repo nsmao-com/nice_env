@@ -409,12 +409,15 @@ function naturalVersionCompare(a: string, b: string): number {
   return 0;
 }
 
-/* ---------- 平台兼容性（与 Rust 侧 install::current_os/arch 对齐） ---------- */
-
-/** 粗粒度平台判定：OS 用 UA；架构尽力而为——
- *  Mac 默认按 arm64（2026 年 Apple Silicon 为主，Intel 机型 UA 无法区分），
- *  Windows 按 x64（WoA 上 x64 包可经仿真运行）。空数组 = 不限平台。 */
 export function frontendPlatform(): { os: "windows" | "macos" | "linux"; arch: "x64" | "arm64" } {
+  if (typeof window !== "undefined" && "__NICEENV_PLATFORM__" in window) {
+    switch (window.__NICEENV_PLATFORM__) {
+      case "darwin/arm64": return { os: "macos", arch: "arm64" };
+      case "darwin/amd64": return { os: "macos", arch: "x64" };
+      case "windows/amd64": return { os: "windows", arch: "x64" };
+      case "windows/arm64": return { os: "windows", arch: "arm64" };
+    }
+  }
   const ua = typeof navigator === "undefined" ? "" : navigator.userAgent;
   const os = /Win/i.test(ua) ? "windows" : /Mac/i.test(ua) ? "macos" : "linux";
   const arch: "x64" | "arm64" =

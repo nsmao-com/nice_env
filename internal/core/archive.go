@@ -62,6 +62,72 @@ type archiveWriter struct {
 	root  string
 	bytes int64
 	files int
+	links map[string]string
+}
+
+func (w *archiveWriter) queueLink(name, target string) error {
+	w.files++
+	if w.files > maxArchiveFiles || len(w.links) >= 4096 {
+		return &AppError{Code: "ARCHIVE_LIMIT", Message: "压缩包文件或链接数量超过限制"}
+	}
+	link, err := archivePath(w.root, name)
+	if err != nil {
+		return err
+	}
+	relative, err := filepath.Rel(w.root, link)
+	if err != nil || relative == "." || !filepath.IsLocal(relative) || target == "" || len(target) > 4096 || strings.ContainsAny(target, "\\:\x00") || strings.HasPrefix(target, "/") {
+		return invalid("套件链接路径无效")
+	}
+	target = filepath.FromSlash(target)
+	if !filepath.IsLocal(filepath.Join(filepath.Dir(relative), target)) {
+		return invalid("套件链接指向安装目录之外")
+	}
+	if w.links == nil {
+		w.links = make(map[string]string)
+	}
+	if _, exists := w.links[relative]; exists {
+		return invalid("套件链接路径重复")
+	}
+	w.links[relative] = target
+	return nil
+}
+
+func (w *archiveWriter) finishLinks() error {
+	if len(w.links) == 0 {
+		return nil
+	}
+	root, err := os.OpenRoot(w.root)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	for name := range w.links {
+		if err := root.MkdirAll(filepath.Dir(name), 0755); err != nil {
+			return err
+		}
+	}
+	for name := range w.links {
+		if _, err := root.Lstat(name); err == nil {
+			return &AppError{Code: "ARCHIVE_SPECIAL_FILE", Message: "套件链接与已有文件或目录冲突", Detail: name}
+		} else if !os.IsNotExist(err) {
+			return err
+		}
+	}
+	for name, target := range w.links {
+		if err := w.ctx.Err(); err != nil {
+			return err
+		}
+		if err := root.Symlink(target, name); err != nil {
+			return err
+		}
+	}
+	for name := range w.links {
+		info, err := root.Stat(name)
+		if err != nil || !info.Mode().IsRegular() {
+			return &AppError{Code: "ARCHIVE_SPECIAL_FILE", Message: "套件链接必须指向安装目录中的普通文件", Detail: name}
+		}
+	}
+	return nil
 }
 
 func (w *archiveWriter) write(name string, size int64, mode os.FileMode, reader io.Reader) error {
@@ -197,11 +263,19 @@ func extractPackage(ctx context.Context, archive, destination, kind, entry, sour
 				if n > remaining {
 					return &AppError{Code: "ARCHIVE_LIMIT", Message: "压缩包尾部展开体积超过限制"}
 				}
-				err = drainErr
-				return err
+				if drainErr != nil {
+					return drainErr
+				}
+				return w.finishLinks()
 			}
 			if err != nil {
 				return err
+			}
+			if header.Typeflag == tar.TypeSymlink && entry != "" {
+				if err = w.queueLink(header.Name, header.Linkname); err != nil {
+					return err
+				}
+				continue
 			}
 			if header.Typeflag != tar.TypeReg && header.Typeflag != tar.TypeRegA && header.Typeflag != tar.TypeDir {
 				return &AppError{Code: "ARCHIVE_SPECIAL_FILE", Message: "压缩包包含链接或特殊文件，未安装"}

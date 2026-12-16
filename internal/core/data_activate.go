@@ -53,7 +53,7 @@ func resolveDataDirectory(home string) (string, error) {
 			return "", invalid("新的数据目录不存在或复制凭据丢失，原数据仍保留")
 		}
 		var copy dataDirCopy
-		if json.Unmarshal(marker, &copy) != nil || copy.Token != redirect.Token || string(copy.Source) != home || copy.Target != redirect.Target {
+		if json.Unmarshal(marker, &copy) != nil || copy.Token != redirect.Token || !sameLocalPath(string(copy.Source), home) || copy.Target != redirect.Target {
 			return "", invalid("新数据目录身份与切换记录不一致")
 		}
 		home = string(redirect.Target)
@@ -94,7 +94,7 @@ func (c *Core) PrepareDataDirectoryActivation(ctx context.Context, target string
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if entry.Type()&(os.ModeSymlink|os.ModeIrregular) != 0 {
+		if entry.Type()&os.ModeIrregular != 0 {
 			return invalid("迁移副本包含链接或特殊文件")
 		}
 		if entry.IsDir() {
@@ -103,6 +103,9 @@ func (c *Core) PrepareDataDirectoryActivation(ctx context.Context, target string
 		rel, err := filepath.Rel(target, path)
 		if err != nil {
 			return err
+		}
+		if entry.Type()&os.ModeSymlink != 0 && !strings.HasPrefix(pending.Manifest[filepath.ToSlash(rel)], "link:") {
+			return invalid("迁移副本包含未登记的链接")
 		}
 		if rel == ".niceenv-move-copy.json" || rel == ".niceenv-wails-control.lock" {
 			return nil
@@ -125,6 +128,13 @@ func (c *Core) PrepareDataDirectoryActivation(ctx context.Context, target string
 		info, err := os.Lstat(path)
 		if err != nil {
 			return nil, err
+		}
+		if strings.HasPrefix(digest, "link:") {
+			link, err := runtimeFileLink(target, filepath.FromSlash(rel))
+			if err != nil || "link:"+link != digest {
+				return nil, &AppError{Code: "DATA_DIR_COPY_CHANGED", Message: "迁移副本中的套件链接已变化，未切换数据目录", Detail: DisplayPath(path)}
+			}
+			continue
 		}
 		if !info.Mode().IsRegular() {
 			return nil, invalid("迁移副本包含非普通文件")
@@ -184,7 +194,7 @@ func FinishDataDirectoryActivation(ctx context.Context, home string) error {
 		return err
 	}
 	var copy dataDirCopy
-	if json.Unmarshal(marker, &copy) != nil || string(copy.Target) != home || copy.Token == "" {
+	if json.Unmarshal(marker, &copy) != nil || !sameLocalPath(string(copy.Target), home) || copy.Token == "" {
 		return invalid("数据目录复制凭据无效")
 	}
 	done := filepath.Join(home, ".niceenv-move-activated")

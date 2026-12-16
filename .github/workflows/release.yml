@@ -77,6 +77,33 @@ jobs:
         shell: bash
         env: { NICEENV_WAILS_HOME: "${{ runner.temp }}/niceenv-check" }
         run: node scripts/wails-port-status.mjs --require-complete
+      - name: Verify native macOS Node installation and executable links
+        if: runner.os == 'macOS'
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          go build -mod=readonly -o "$RUNNER_TEMP/niceenv-cli" ./cmd/niceenv-cli
+          node - <<'NODE'
+          const { execFileSync } = require('node:child_process');
+          const { mkdtempSync, existsSync, realpathSync } = require('node:fs');
+          const { join, dirname } = require('node:path');
+          const assert = require('node:assert/strict');
+          const home = mkdtempSync(join(process.env.RUNNER_TEMP, 'NiceEnv [中文 '));
+          const call = (command, args = {}) => JSON.parse(execFileSync(join(process.env.RUNNER_TEMP, 'niceenv-cli'),
+            ['-niceenv-data-home', home, '-command', command, '-stdin'], {input: JSON.stringify(args), encoding: 'utf8'}));
+          const pkg = call('list_packages').find(p => p.id === 'node' && p.version === '24.21.0');
+          assert(pkg && pkg.arch.includes(process.arch) && pkg.sha256);
+          const id = `${pkg.id}@${pkg.version}`;
+          const { installPath } = call('install_package', {id});
+          const bin = join(installPath, pkg.entry);
+          assert.equal(execFileSync(bin, ['--version'], {encoding: 'utf8'}).trim(), `v${pkg.version}`);
+          for (const tool of ['npm', 'npx']) {
+            assert(realpathSync(join(dirname(bin), tool)).startsWith(realpathSync(installPath) + '/'));
+          }
+          call('uninstall_package', {id});
+          assert(!existsSync(installPath));
+          NODE
       - name: Install NSIS
         if: runner.os == 'Windows'
         shell: powershell

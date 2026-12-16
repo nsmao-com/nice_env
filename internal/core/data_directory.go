@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -128,7 +129,7 @@ func (c *Core) loadPendingDataDirectory() error {
 		return err
 	}
 	var p dataDirPending
-	if json.Unmarshal(data, &p) != nil || p.Token == "" || string(p.Source) != c.Home || !filepath.IsAbs(string(p.Result.Path)) {
+	if json.Unmarshal(data, &p) != nil || p.Token == "" || !sameLocalPath(string(p.Source), c.Home) || !filepath.IsAbs(string(p.Result.Path)) {
 		return invalid("待切换的数据目录记录损坏")
 	}
 	c.dataDir.pending = &p
@@ -136,7 +137,7 @@ func (c *Core) loadPendingDataDirectory() error {
 	return nil
 }
 func pathWithin(root, p string) bool {
-	rel, err := filepath.Rel(root, p)
+	rel, err := filepath.Rel(DisplayPath(root), DisplayPath(p))
 	return err == nil && (rel == "." || filepath.IsLocal(rel))
 }
 func (c *Core) migrateDataDirectory(ctx context.Context, raw string) (dataDirMigration, error) {
@@ -203,7 +204,7 @@ func (c *Core) migrateDataDirectory(ctx context.Context, raw string) (dataDirMig
 	}
 	// Keep a failed staging copy for diagnosis; it is never selected as live.
 	result := dataDirMigration{Path: Path(target)}
-	pending := dataDirPending{Result: result, Source: Path(c.Home), Manifest: map[string]string{}}
+	pending := dataDirPending{Result: result, Source: Path(DisplayPath(c.Home)), Manifest: map[string]string{}}
 	pending.Token, err = newID("move")
 	if err != nil {
 		return empty, err
@@ -232,13 +233,13 @@ func (c *Core) migrateDataDirectory(ctx context.Context, raw string) (dataDirMig
 	}
 	found := false
 	for _, old := range history {
-		if old == c.Home {
+		if sameLocalPath(old, c.Home) {
 			found = true
 			break
 		}
 	}
 	if !found {
-		history = append(history, c.Home)
+		history = append(history, DisplayPath(c.Home))
 	}
 	if len(history) > 100 {
 		return empty, invalid("数据目录历史超过 100 项，请先归档历史配置备份")
@@ -312,6 +313,28 @@ func skipMoveFile(rel string) bool {
 	}
 	return false
 }
+func runtimeFileLink(root, relative string) (string, error) {
+	parts := strings.SplitN(filepath.ToSlash(relative), "/", 4)
+	if len(parts) != 4 || parts[0] != "runtimes" || !safePart(parts[1]) || !safePart(parts[2]) || !filepath.IsLocal(relative) {
+		return "", invalid("只允许迁移套件目录内部的文件链接")
+	}
+	packageRoot, err := os.OpenRoot(filepath.Join(root, parts[0], parts[1], parts[2]))
+	if err != nil {
+		return "", err
+	}
+	defer packageRoot.Close()
+	name := filepath.FromSlash(parts[3])
+	target, err := packageRoot.Readlink(name)
+	if err != nil {
+		return "", err
+	}
+	info, err := packageRoot.Stat(name)
+	if err != nil || !info.Mode().IsRegular() || filepath.IsAbs(target) || !filepath.IsLocal(filepath.Join(filepath.Dir(name), target)) {
+		return "", invalid("套件链接失效或指向安装目录之外：" + relative)
+	}
+	return target, nil
+}
+
 func (c *Core) copyDataTree(ctx context.Context, stage string, pending *dataDirPending) error {
 	return filepath.WalkDir(c.Home, func(p string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -337,7 +360,14 @@ func (c *Core) copyDataTree(ctx context.Context, stage string, pending *dataDirP
 		if err != nil {
 			return err
 		}
-		if info.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0 {
+		if info.Mode()&os.ModeSymlink != 0 {
+			target, err := runtimeFileLink(c.Home, rel)
+			if err != nil {
+				return err
+			}
+			return os.Symlink(target, filepath.Join(stage, rel))
+		}
+		if info.Mode()&os.ModeIrregular != 0 {
 			return invalid("迁移目录含链接或特殊文件：" + DisplayPath(p))
 		}
 		to := filepath.Join(stage, rel)
@@ -359,6 +389,11 @@ func (c *Core) copyDataTree(ctx context.Context, stage string, pending *dataDirP
 		if err = process.PrivateFile(to); err != nil {
 			output.Close()
 			return err
+		}
+		if runtime.GOOS != "windows" && info.Mode()&0100 != 0 {
+			if err = output.Chmod(0700); err != nil {
+				return errors.Join(err, output.Close())
+			}
 		}
 		n, copyErr := io.Copy(output, &moveReader{ctx: ctx, r: input})
 		err = errors.Join(copyErr, output.Sync(), output.Close())
@@ -400,6 +435,15 @@ func hashMoveTree(ctx context.Context, root string, p *dataDirPending) error {
 		rel, err := filepath.Rel(root, name)
 		if err != nil {
 			return err
+		}
+		if d.Type()&os.ModeSymlink != 0 {
+			target, err := runtimeFileLink(root, rel)
+			if err != nil {
+				return err
+			}
+			p.Manifest[filepath.ToSlash(rel)] = "link:" + target
+			p.Result.Files++
+			return nil
 		}
 		f, err := os.Open(name)
 		if err != nil {

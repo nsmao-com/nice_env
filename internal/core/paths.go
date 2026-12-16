@@ -2,6 +2,7 @@ package core
 
 import (
 	"encoding/json"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -18,13 +19,27 @@ type Path string
 func (p Path) MarshalJSON() ([]byte, error) { return json.Marshal(DisplayPath(string(p))) }
 
 func DisplayPath(path string) string {
-	if strings.HasPrefix(path, `\\?\UNC\`) {
+	if len(path) < 7 || path[2] != '?' || path[0] != path[1] || path[0] != path[3] || (path[0] != '\\' && path[0] != '/') {
+		return path
+	}
+	if len(path) >= 8 && strings.EqualFold(path[4:7], "UNC") && (path[7] == '\\' || path[7] == '/') {
 		return `\\` + path[8:]
 	}
-	if len(path) >= 7 && strings.HasPrefix(path, `\\?\`) && path[5] == ':' && path[6] == '\\' {
+	if (path[4] >= 'A' && path[4] <= 'Z' || path[4] >= 'a' && path[4] <= 'z') && path[5] == ':' && (path[6] == '\\' || path[6] == '/') {
 		return path[4:]
 	}
 	return path
+}
+
+func globUnder(root, pattern string) ([]string, error) {
+	matches, err := fs.Glob(os.DirFS(root), pattern)
+	if err != nil {
+		return nil, err
+	}
+	for index, match := range matches {
+		matches[index] = filepath.Join(root, filepath.FromSlash(match))
+	}
+	return matches, nil
 }
 
 // Development builds keep an isolated data root. Production packaging explicitly

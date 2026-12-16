@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net/http"
+	"runtime"
 )
 
 // Frontend assets are built explicitly by the release pipeline, never by go build.
@@ -32,7 +33,7 @@ func Handler(production bool) (http.Handler, error) {
 	if !bytes.Contains(index, []byte(`name="niceenv-desktop-bridge" content="1"`)) {
 		return nil, fmt.Errorf("frontend assets predate the Wails bridge; rebuild web assets explicitly before launching")
 	}
-	bootstrap := []byte(fmt.Sprintf("<head><script>window.__NICEENV_WAILS__=true;window.__NICEENV_PRODUCTION__=%t;</script>", production))
+	bootstrap := []byte(fmt.Sprintf("<head><script>window.__NICEENV_WAILS__=true;window.__NICEENV_PRODUCTION__=%t;window.__NICEENV_PLATFORM__=%q;</script>", production, runtime.GOOS+"/"+runtime.GOARCH))
 	index = bytes.Replace(index, []byte("<head>"), bootstrap, 1)
 	files := http.FileServer(http.FS(assets))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

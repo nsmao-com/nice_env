@@ -178,7 +178,7 @@ func planApacheMove(ctx context.Context, root string, rebase dataPathRebase, ove
 		return nil, err
 	}
 	for _, pattern := range []string{"*.conf", "*.conf.disabled"} {
-		sites, err := filepath.Glob(filepath.Join(root, "etc", "apache", "sites", pattern))
+		sites, err := globUnder(root, "etc/apache/sites/"+pattern)
 		if err != nil {
 			return nil, err
 		}

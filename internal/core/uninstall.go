@@ -230,6 +230,9 @@ func (c *Core) uninstallPackage(ctx context.Context, key string) (any, error) {
 		return nil, err
 	}
 	unlock, err := process.Lock(filepath.Join(locks, target.ID+"@"+target.Version+".lock"))
+	if errors.Is(err, process.ErrLocked) {
+		return nil, &AppError{Code: "PACKAGE_BUSY", Message: "另一实例正在操作此套件，请稍后重试"}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -274,7 +277,7 @@ func (c *Core) uninstallPackage(ctx context.Context, key string) (any, error) {
 			return nil, err
 		}
 		quarantine = filepath.Join(parent, id)
-		if err = os.Rename(path, quarantine); err != nil {
+		if err = retryPackageFile(ctx, path, func() error { return os.Rename(path, quarantine) }); err != nil {
 			return nil, err
 		}
 	}
@@ -316,7 +319,7 @@ func (c *Core) uninstallPackage(ctx context.Context, key string) (any, error) {
 				cleanupErr = os.Rename(quarantine, filepath.Join(backup, target.Version+"-"+filepath.Base(quarantine)))
 			}
 		} else {
-			cleanupErr = os.RemoveAll(quarantine)
+			cleanupErr = retryPackageFile(commitCtx, quarantine, func() error { return os.RemoveAll(quarantine) })
 		}
 	}
 	refreshErr := c.refreshServices(commitCtx)

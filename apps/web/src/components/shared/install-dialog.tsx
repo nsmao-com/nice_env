@@ -63,6 +63,7 @@ function stageFromState(state: string): StageId {
       return "verify";
     case "extracting":
       return "extract";
+    case "waiting":
     case "configuring":
       return "config";
     case "installed":
@@ -408,7 +409,7 @@ export function InstallDialog({
                 </RingProgress>
                 <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                   <span className="text-[12.5px] font-medium text-secondary" role="status">
-                    {cancelling ? t("install.cancelling") : t(STAGES[Math.max(0, stageIndex)]?.labelKey ?? "install.stage.download")}
+                    {cancelling ? t("install.cancelling") : progress?.state === "waiting" ? t("install.stage.waiting") : t(STAGES[Math.max(0, stageIndex)]?.labelKey ?? "install.stage.download")}
                   </span>
                   {stage === "download" && progress ? (
                     <>
@@ -466,7 +467,7 @@ export function InstallDialog({
             </>
           ) : (
             <>
-              <Button variant="ghost" onClick={cancel} disabled={cancelling || stage === "config"}>
+              <Button variant="ghost" onClick={cancel} disabled={cancelling || progress?.state === "configuring"}>
                 {cancelling ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <X className="h-3.5 w-3.5" />} {t(cancelling ? "install.cancelling" : "install.cancel")}
               </Button>
               <Button onClick={() => close(false)}>{t("install.runInBackground")}</Button>
@@ -589,6 +590,7 @@ function InstallTaskRow({ task, onInspect, onDismiss }: {
   const stage = progress ? stageFromState(progress.state) : "download";
   const label = task.status === "error" ? t("install.failed") : task.status === "done" ? t(task.pathSyncError ? "install.pathSyncPending" : "install.stage.done")
     : task.status === "cancelled" ? t("install.cancelled") : task.cancelRequested ? t("install.cancelling")
+    : progress?.state === "waiting" ? t("install.stage.waiting")
     : progress ? t(STAGES.find((s) => s.id === stage)?.labelKey ?? "install.stage.download") : t("install.preparing");
   const version = task.resolvedVersion ?? task.version;
   const name = `${task.displayName} ${version ?? t("install.automaticVersion")}`;
@@ -611,7 +613,7 @@ function InstallTaskRow({ task, onInspect, onDismiss }: {
         id: task.id, version: task.version, displayName: task.displayName, taskKey: task.key, inspect: true,
       }, event.currentTarget)}>{t("install.viewTask")}</Button>
       {busy ? <Button size="sm" variant="ghost" aria-label={`${t("install.cancel")} ${name}`}
-        disabled={task.cancelRequested || stage === "config"} onClick={() => void cancel(task.key)}>{t(task.cancelRequested ? "install.cancelling" : "install.cancel")}</Button>
+        disabled={task.cancelRequested || progress?.state === "configuring"} onClick={() => void cancel(task.key)}>{t(task.cancelRequested ? "install.cancelling" : "install.cancel")}</Button>
         : <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`${t("install.dismissTask")} ${name}`} onClick={onDismiss}><X className="h-3.5 w-3.5" /></Button>}
     </div>
   </li>;

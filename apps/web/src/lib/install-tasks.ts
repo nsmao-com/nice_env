@@ -126,11 +126,16 @@ export const useInstallTasks = create<InstallTasksState>()((set, get) => ({
         set((s) => ({ tasks: { ...s.tasks, [key]: { ...s.tasks[key], status: "done", resolvedVersion, progressId,
           progressKeys: [...new Set([...(s.tasks[key]?.progressKeys ?? []), progressId])], cancelRequested: false, error: undefined,
           pathSyncError: result.data.pathSyncError } } }));
+        if (result.data.cleanupError) {
+          toast.warning(`${target.displayName} ${resolvedVersion} · ${t("install.cleanupPending")}`, {
+            description: t("install.cleanupHint"),
+          });
+        }
         if (result.data.pathSyncError) {
           toast.warning(`${target.displayName} ${resolvedVersion} · ${t("install.pathSyncPending")}`, {
             description: t("install.pathSyncHint"),
           });
-        } else if (!opts?.quiet) toast.success(`${target.displayName} ${resolvedVersion} ${t("packages.installed")}`);
+        } else if (!result.data.cleanupError && !opts?.quiet) toast.success(`${target.displayName} ${resolvedVersion} ${t("packages.installed")}`);
         return true;
       })
       .catch((e: unknown) => {
@@ -141,7 +146,8 @@ export const useInstallTasks = create<InstallTasksState>()((set, get) => ({
           toast.info(`${label} ${t("install.cancelled")}`);
           return false;
         }
-        const message = err.message ? `${err.message}${err.hint ? ` — ${err.hint}` : ""}` : String(e);
+        const folder = err.code === "PACKAGE_FILES_BUSY" && err.detail ? ` · ${err.detail}` : "";
+        const message = err.message ? `${err.message}${err.hint ? ` — ${err.hint}` : ""}${folder}` : String(e);
         set((s) => ({ tasks: { ...s.tasks, [key]: { ...s.tasks[key], status: "error", cancelRequested: false, error: message } } }));
         toast.error(`${label} ${t("install.failed")}`, {
           description: message,
@@ -205,7 +211,7 @@ export function progressForTask(progress: Record<string, DownloadProgress>, task
 export function activeProgressFor(progress: Record<string, DownloadProgress>, pkgId: string) {
   const prefix = `${pkgId}@`;
   for (const p of Object.values(progress)) {
-    if (p.taskId.startsWith(prefix) && ["downloading", "downloaded", "verifying", "extracting", "configuring"].includes(p.state)) return p;
+    if (p.taskId.startsWith(prefix) && ["downloading", "downloaded", "verifying", "extracting", "waiting", "configuring"].includes(p.state)) return p;
   }
   return undefined;
 }

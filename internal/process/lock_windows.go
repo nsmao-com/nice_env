@@ -8,6 +8,12 @@ import (
 	"os"
 )
 
+// Windows can report access denied rather than a sharing violation when a
+// child file of the directory being renamed is still open.
+func FileBusy(err error) bool {
+	return errors.Is(err, windows.ERROR_SHARING_VIOLATION) || errors.Is(err, windows.ERROR_LOCK_VIOLATION) || errors.Is(err, windows.ERROR_ACCESS_DENIED)
+}
+
 func Lock(path string) (func() error, error) {
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {

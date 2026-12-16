@@ -86,7 +86,8 @@ jobs:
           go build -mod=readonly -o "$RUNNER_TEMP/niceenv-cli" ./cmd/niceenv-cli
           node --input-type=module - <<'NODE'
           import { execFileSync, spawn, spawnSync } from 'node:child_process';
-          import { mkdtempSync, existsSync, realpathSync, renameSync, unlinkSync } from 'node:fs';
+          import { mkdtempSync, existsSync, realpathSync, renameSync, unlinkSync, readFileSync, truncateSync } from 'node:fs';
+          import { createHash } from 'node:crypto';
           import { once } from 'node:events';
           import { createInterface } from 'node:readline';
           import { join, dirname } from 'node:path';
@@ -121,6 +122,13 @@ jobs:
             call('uninstall_package', {id: key});
             assert(!existsSync(manager.installPath));
           }
+          call('uninstall_package', {id});
+          assert(!existsSync(installPath));
+          const cache = join(home, 'downloads', `${pkg.sha256.toLowerCase()}.cache`);
+          truncateSync(cache, 32);
+          assert.equal(call('install_package', {id}).installPath, installPath);
+          assert.equal(createHash('sha256').update(readFileSync(cache)).digest('hex'), pkg.sha256.toLowerCase());
+          assert.equal(execFileSync(bin, ['--version'], {encoding: 'utf8'}).trim(), `v${pkg.version}`);
           call('uninstall_package', {id});
           assert(!existsSync(installPath));
           for (const version of ['3.13.18', '3.14.11']) {

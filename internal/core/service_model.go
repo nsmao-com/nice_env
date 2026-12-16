@@ -2,9 +2,7 @@ package core
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -154,6 +152,10 @@ func (c *Core) refreshServices(ctx context.Context) error {
 		}
 	}
 	next := map[string]*serviceEntry{}
+	preferences, err := c.servicePortPreferences(ctx)
+	if err != nil {
+		return err
+	}
 	for _, p := range packages {
 		if p.Install == nil || p.Run == nil {
 			continue
@@ -181,7 +183,7 @@ func (c *Core) refreshServices(ctx context.Context) error {
 		} else if !p.Active {
 			continue
 		}
-		port, portErr := c.servicePort(ctx, id, p)
+		port, portErr := preferences.port(id, p)
 		requires := append([]string{}, p.Run.Requires...)
 		missing := []string{}
 		for _, dep := range requires {
@@ -216,6 +218,9 @@ func (c *Core) refreshServices(ctx context.Context) error {
 	}
 	c.services.mu.Lock()
 	defer c.services.mu.Unlock()
+	if installed["php"] {
+		planPHPPools(next, c.services.entries, preferences)
+	}
 	for id, old := range c.services.entries {
 		if old.child != nil || old.status.State == "starting" || old.status.State == "stopping" {
 			next[id] = old // the running version and port are immutable
@@ -233,7 +238,7 @@ func (c *Core) refreshServices(ctx context.Context) error {
 				// The previous bind failure describes the old port only. Preserve
 				// configuration and process failures until an actual retry.
 				switch last.Code {
-				case "PORT_IN_USE", "PORT_OWNED_ELSEWHERE", "SERVICE_PORT_UNVERIFIED", "BAD_PORT":
+				case "PORT_IN_USE", "PORT_OWNED_ELSEWHERE", "SERVICE_PORT_UNVERIFIED", "BAD_PORT", "PHP_POOL_PORT_CONFLICT", "NO_FREE_PORT":
 					old.status.State, old.status.LastError = "stopped", nil
 				}
 			}
@@ -287,33 +292,54 @@ func (c *Core) serviceEntry(id, expected string) (*serviceEntry, error) {
 	}
 	return e, nil
 }
-func (c *Core) servicePort(ctx context.Context, id string, p Package) (int, error) {
-	value, found, err := c.servicePortOverride(ctx, id, p.ID)
+
+type servicePortPreferences struct {
+	settings map[string]string
+	assigned map[string]int
+}
+
+// Read one consistent plan per refresh instead of querying settings and
+// assignments separately for every installed service.
+func (c *Core) servicePortPreferences(ctx context.Context) (servicePortPreferences, error) {
+	plan := servicePortPreferences{settings: map[string]string{}, assigned: map[string]int{}}
+	rows, err := c.Store.db.QueryContext(ctx, `SELECT key, value, NULL FROM settings WHERE key='portProfile' OR key GLOB 'portOverride.*'
+		UNION ALL SELECT service_id, '', base_port FROM port_assign`)
 	if err != nil {
-		return 0, err
+		return plan, err
 	}
-	if found {
-		port, err := strconv.Atoi(value)
-		if err != nil || port < 1 || port > 65535 {
-			return 0, &AppError{Code: "BAD_PORT", Message: "服务端口配置无效"}
+	defer rows.Close()
+	for rows.Next() {
+		var key, value string
+		var port *int
+		if err := rows.Scan(&key, &value, &port); err != nil {
+			return plan, err
 		}
-		return port, nil
+		if port == nil {
+			plan.settings[key] = value
+		} else {
+			plan.assigned[key] = *port
+		}
 	}
-	var assigned int
-	err = c.Store.db.QueryRowContext(ctx, "SELECT base_port FROM port_assign WHERE service_id=?", id).Scan(&assigned)
-	if err == nil {
+	return plan, rows.Err()
+}
+
+func (plan servicePortPreferences) port(id string, p Package) (int, error) {
+	for _, name := range portOverrideKeys(id, p.ID) {
+		if value, found := plan.settings["portOverride."+name]; found {
+			port, err := strconv.Atoi(value)
+			if err != nil || port < 1 || port > 65535 {
+				return 0, &AppError{Code: "BAD_PORT", Message: "服务端口配置无效"}
+			}
+			return port, nil
+		}
+	}
+	if assigned, ok := plan.assigned[id]; ok {
 		if assigned < 1 || assigned > 65535 {
-			return 0, invalid("保存的服务端口无效")
+			return 0, &AppError{Code: "BAD_PORT", Message: "保存的服务端口无效"}
 		}
 		return assigned, nil
 	}
-	if !errors.Is(err, sql.ErrNoRows) {
-		return 0, err
-	}
-	profile, _, err := c.Store.setting(ctx, "portProfile")
-	if err != nil {
-		return 0, err
-	}
+	profile := plan.settings["portProfile"]
 	standard := map[string]int{"nginx": 80, "apache": 8080, "mysql": 3306, "redis": 6379, "postgresql": 5432, "mongodb": 27017}
 	safe := map[string]int{"nginx": 8080, "apache": 8180, "mysql": 23306, "redis": 26379, "postgresql": 25432, "mongodb": 28017}
 	if profile == "safe" {
@@ -329,7 +355,7 @@ func (c *Core) servicePort(ctx context.Context, id string, p Package) (int, erro
 	return p.DefaultPort, nil
 }
 
-func (c *Core) servicePortOverride(ctx context.Context, id, pkg string) (string, bool, error) {
+func portOverrideKeys(id, pkg string) []string {
 	key := map[string]string{"nginx": "http", "apache": "apacheHttp", "postgresql": "postgres"}[pkg]
 	if key == "" {
 		key = pkg
@@ -338,7 +364,11 @@ func (c *Core) servicePortOverride(ctx context.Context, id, pkg string) (string,
 	if key != id {
 		keys = append(keys, key)
 	}
-	for _, name := range keys {
+	return keys
+}
+
+func (c *Core) servicePortOverride(ctx context.Context, id, pkg string) (string, bool, error) {
+	for _, name := range portOverrideKeys(id, pkg) {
 		value, found, err := c.Store.setting(ctx, "portOverride."+name)
 		if err != nil || found {
 			return value, found, err

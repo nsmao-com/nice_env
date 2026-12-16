@@ -1005,6 +1005,7 @@ function PackageRow({
   const activeInstallTask = task?.requestId ? Object.values(installTasks).find((item) => item.status === "running" && item.requestId === task.requestId) : undefined;
   const cancelling = !!activeInstallTask?.cancelRequested;
   const stageLabel = task?.state === "extracting" ? t("install.stage.extract")
+    : task?.state === "waiting" ? t("install.stage.waiting")
     : task?.state === "configuring" ? t("install.stage.config")
     : task?.state === "downloaded" || task?.state === "verifying" ? t("install.stage.verify")
     : t("install.stage.download");

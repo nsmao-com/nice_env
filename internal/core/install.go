@@ -247,6 +247,53 @@ func (c *Core) installProgress(key, request, state string, received, total, spee
 	c.emit("download://progress", event)
 }
 
+// Retry only a failed filesystem operation. Callers release any SQLite
+// transaction before waiting so that other pages can still read the store.
+func retryPackageFile(ctx context.Context, path string, op func() error) error {
+	for delay := 40 * time.Millisecond; ; delay *= 2 {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		err := op()
+		if !process.FileBusy(err) {
+			return err
+		}
+		if delay > 640*time.Millisecond {
+			return &AppError{Code: "PACKAGE_FILES_BUSY", Message: "套件文件被占用或目录没有写入权限", Detail: DisplayPath(path), Hint: "请关闭使用此版本的终端或程序，检查目录权限后重试。"}
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(delay):
+		}
+	}
+}
+
+// A simultaneous service operation must not discard a completed download.
+// Keep the task cancellable until it actually enters the commit phase.
+func (c *Core) lockInstallCommit(ctx context.Context, key, request string) error {
+	if c.services.lifecycle.TryLock() {
+		return nil
+	}
+	c.installProgress(key, request, "waiting", 0, 0, 0, "")
+	deadline := time.NewTimer(30 * time.Second)
+	defer deadline.Stop()
+	retry := time.NewTicker(100 * time.Millisecond)
+	defer retry.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-deadline.C:
+			return serviceBusy()
+		case <-retry.C:
+			if c.services.lifecycle.TryLock() {
+				return nil
+			}
+		}
+	}
+}
+
 func (c *Core) installPackage(parent context.Context, key, request string) (result any, resultErr error) {
 	entry, err := c.resolveInstallPackage(parent, key)
 	if err != nil {
@@ -342,9 +389,11 @@ func (c *Core) installPackage(parent context.Context, key, request string) (resu
 		// Only this invocation's random staging directory may be removed.
 		rel, checkErr := filepath.Rel(parentDir, stage)
 		if checkErr == nil && filepath.IsLocal(rel) && !strings.ContainsAny(rel, `/\`) && strings.HasPrefix(rel, ".install-") {
-			cleanupErr := os.RemoveAll(stage)
-			if cleanupErr != nil && resultErr == nil {
-				resultErr = cleanupErr
+			cleanupErr := retryPackageFile(context.Background(), stage, func() error { return os.RemoveAll(stage) })
+			if installed, ok := result.(map[string]any); cleanupErr != nil && resultErr == nil && ok && installed != nil {
+				// The install record and directory are already committed. Retrying
+				// installation would only produce PACKAGE_ALREADY_INSTALLED.
+				installed["cleanupError"] = &AppError{Code: "INSTALL_CLEANUP_FAILED", Message: "套件已安装，临时目录暂时无法清理", Detail: DisplayPath(stage)}
 			}
 		}
 	}()
@@ -354,6 +403,8 @@ func (c *Core) installPackage(parent context.Context, key, request string) (resu
 		if err != nil {
 			return nil, err
 		}
+		entry = maps.Clone(entry)
+		entry["sha256"] = pkg.SHA256
 	}
 	prepared := filepath.Join(stage, "package")
 	if err = os.Mkdir(prepared, 0700); err != nil {
@@ -384,10 +435,6 @@ func (c *Core) installPackage(parent context.Context, key, request string) (resu
 		}
 		entry = maps.Clone(entry)
 		entry["url"] = fallback
-		bytes, err = json.Marshal(entry)
-		if err != nil {
-			return nil, err
-		}
 	}
 	if err = ctx.Err(); err != nil {
 		return nil, err
@@ -421,10 +468,6 @@ func (c *Core) installPackage(parent context.Context, key, request string) (resu
 				pkg.Entry = candidate
 				entry = maps.Clone(entry)
 				entry["entry"] = candidate
-				bytes, err = json.Marshal(entry)
-				if err != nil {
-					return nil, err
-				}
 				break
 			}
 		}
@@ -450,6 +493,11 @@ func (c *Core) installPackage(parent context.Context, key, request string) (resu
 	if err = validateServicePrograms(prepared, pkg.Package, info); err != nil {
 		return nil, err
 	}
+	// Persist the final URL, verified checksum and actual archive entry together.
+	bytes, err = json.Marshal(entry)
+	if err != nil {
+		return nil, err
+	}
 	if err = atomicWrite(filepath.Join(prepared, ".niceenv-package.json"), bytes); err != nil {
 		return nil, err
 	}
@@ -471,10 +519,16 @@ func (c *Core) installPackage(parent context.Context, key, request string) (resu
 			return nil, invalid("Qdrant 发行包中的管理台不完整，未覆盖已有内容")
 		}
 	}
-	if !c.services.lifecycle.TryLock() {
-		return nil, serviceBusy()
+	if err = c.lockInstallCommit(ctx, key, request); err != nil {
+		return nil, err
 	}
 	defer c.services.lifecycle.Unlock()
+	c.services.mu.RLock()
+	closing := c.services.closing
+	c.services.mu.RUnlock()
+	if closing {
+		return nil, context.Canceled
+	}
 	c.installer.mu.Lock()
 	if err = ctx.Err(); err == nil {
 		task.committing = true
@@ -504,25 +558,31 @@ func (c *Core) installPackage(parent context.Context, key, request string) (resu
 			break
 		}
 	}
-	tx, err := c.Store.db.BeginTx(commitCtx, nil)
-	if err != nil {
-		return nil, err
-	}
-	defer tx.Rollback()
 	installedAt := time.Now().UnixMilli()
-	if _, err = tx.ExecContext(commitCtx, "INSERT INTO installed(key,id,version,category,install_path,config_path,installed_at) VALUES(?,?,?,?,?,?,?)", key, pkg.ID, pkg.Version, pkg.Category, destination, configDir, installedAt); err != nil {
-		return nil, err
-	}
-	if _, err = tx.ExecContext(commitCtx, "INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", "active"+pkg.ID+"Version", activeVersion); err != nil {
-		return nil, err
-	}
-	if err = os.Rename(prepared, destination); err != nil {
-		return nil, err
-	}
-	if err = tx.Commit(); err != nil {
-		if rollbackErr := os.Rename(destination, prepared); rollbackErr != nil {
-			return nil, &AppError{Code: "INSTALL_RECOVERY_REQUIRED", Message: "安装记录写入失败，程序目录已保留，请检查后重新登记"}
+	err = retryPackageFile(commitCtx, destination, func() error {
+		tx, err := c.Store.db.BeginTx(commitCtx, nil)
+		if err != nil {
+			return err
 		}
+		defer tx.Rollback()
+		if _, err = tx.ExecContext(commitCtx, "INSERT INTO installed(key,id,version,category,install_path,config_path,installed_at) VALUES(?,?,?,?,?,?,?)", key, pkg.ID, pkg.Version, pkg.Category, destination, configDir, installedAt); err != nil {
+			return err
+		}
+		if _, err = tx.ExecContext(commitCtx, "INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", "active"+pkg.ID+"Version", activeVersion); err != nil {
+			return err
+		}
+		if err = os.Rename(prepared, destination); err != nil {
+			return err
+		}
+		if err = tx.Commit(); err != nil {
+			if rollbackErr := os.Rename(destination, prepared); rollbackErr != nil {
+				return &AppError{Code: "INSTALL_RECOVERY_REQUIRED", Message: "安装记录写入失败，程序目录已保留，请检查后重新登记"}
+			}
+			return err
+		}
+		return nil
+	})
+	if err != nil {
 		return nil, err
 	}
 	result = map[string]any{"id": pkg.ID, "version": pkg.Version, "category": pkg.Category, "installPath": Path(destination), "configPath": Path(configDir), "installedAt": installedAt}
@@ -735,27 +795,19 @@ func (c *Core) copyVerifiedDownload(ctx context.Context, checksum, target string
 	}
 	defer input.Close()
 	hash := sha256.New()
-	if _, err = io.Copy(hash, contextReader{ctx, input}); err != nil {
-		return false, err
-	}
-	if !strings.EqualFold(hex.EncodeToString(hash.Sum(nil)), checksum) {
-		return false, nil
-	}
-	if _, err = input.Seek(0, io.SeekStart); err != nil {
-		return false, err
-	}
 	output, err := os.OpenFile(target, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
 		return false, err
 	}
-	hash.Reset()
 	_, copyErr := io.Copy(io.MultiWriter(output, hash), contextReader{ctx, input})
 	closeErr := output.Close()
 	if copyErr != nil || closeErr != nil {
 		return false, errors.Join(copyErr, closeErr)
 	}
 	if !strings.EqualFold(hex.EncodeToString(hash.Sum(nil)), checksum) {
-		return false, &AppError{Code: "CHECKSUM_MISMATCH", Message: "下载缓存读取期间发生变化，未安装"}
+		// Only the private staging copy was written. Retry from the original
+		// download URL and replace the cache after successful verification.
+		return false, os.Remove(target)
 	}
 	return true, nil
 }
@@ -768,15 +820,20 @@ func (c *Core) cacheVerifiedDownload(ctx context.Context, checksum, source strin
 	if err != nil {
 		return err
 	}
+	filename := strings.ToLower(checksum) + ".cache"
 	var size int64
 	for _, entry := range entries {
-		if strings.HasSuffix(entry.Name(), ".cache") {
+		if entry.Name() != filename && strings.HasSuffix(entry.Name(), ".cache") {
 			if info, err := entry.Info(); err == nil {
 				size += info.Size()
 			}
 		}
 	}
-	if size >= 512*1024*1024 {
+	info, err := os.Stat(source)
+	if err != nil {
+		return err
+	}
+	if size+info.Size() > 512*1024*1024 {
 		return nil
 	}
 	input, err := os.Open(source)
@@ -784,22 +841,8 @@ func (c *Core) cacheVerifiedDownload(ctx context.Context, checksum, source strin
 		return err
 	}
 	defer input.Close()
-	file, err := os.CreateTemp(dir, ".download-")
-	if err != nil {
+	return atomicWriteWith(filepath.Join(dir, filename), func(file *os.File) error {
+		_, err := io.Copy(file, contextReader{ctx, input})
 		return err
-	}
-	name := file.Name()
-	defer os.Remove(name)
-	_, copyErr := io.Copy(file, contextReader{ctx, input})
-	closeErr := file.Close()
-	if copyErr != nil || closeErr != nil {
-		return errors.Join(copyErr, closeErr)
-	}
-	target := filepath.Join(dir, strings.ToLower(checksum)+".cache")
-	if _, err = os.Lstat(target); err == nil {
-		return nil
-	} else if !os.IsNotExist(err) {
-		return err
-	}
-	return os.Rename(name, target)
+	})
 }

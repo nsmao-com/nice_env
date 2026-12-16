@@ -43,6 +43,7 @@ function InstallingList({ items }: { items: SetupItem[] }) {
       const label = status === "done" ? t("install.stage.done") : status === "error" ? t("install.failed")
         : status === "cancelled" ? t("install.cancelled") : status === "queued" ? t("ob.queued")
         : task?.cancelRequested ? t("install.cancelling") : p?.state === "verifying" || p?.state === "downloaded" ? t("install.stage.verify")
+        : p?.state === "waiting" ? t("install.stage.waiting")
         : p?.state === "extracting" ? t("install.stage.extract") : p?.state === "configuring" || p?.state === "installed" ? t("install.stage.config")
         : pct !== null ? `${pct}%` : t("ob.installingEach");
       return <li key={item.id} className="space-y-1 border-t border-dashed border-separator py-3 first:border-t-0">

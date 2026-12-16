@@ -6,13 +6,91 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strconv"
+	"sort"
 	"strings"
 
 	"niceenv/internal/process"
 )
 
 const phpPoolWorkers = 4
+
+func reserveServicePorts(used map[int]bool, e *serviceEntry) {
+	ports, err := e.monitoredPorts()
+	if err != nil {
+		ports = []int{e.status.Port}
+	}
+	for _, port := range ports {
+		used[port] = true
+	}
+}
+
+// Planning does no socket I/O. Startup additionally checks the actual listeners.
+func choosePHPPool(preferred int, fixed bool, used map[int]bool, available func([]int) bool) ([]int, error) {
+	pool := func(base int) []int {
+		if base < 1 || base > 65535-phpPoolWorkers+1 {
+			return nil
+		}
+		ports := make([]int, phpPoolWorkers)
+		for offset := range ports {
+			ports[offset] = base + offset
+			if used[base+offset] {
+				return nil
+			}
+		}
+		if available != nil && !available(ports) {
+			return nil
+		}
+		return ports
+	}
+	if ports := pool(preferred); ports != nil {
+		return ports, nil
+	}
+	if fixed {
+		return nil, &AppError{Code: "PHP_POOL_PORT_CONFLICT", Message: "指定的 PHP 四端口池存在冲突，请调整端口"}
+	}
+	for base := 9100; base+phpPoolWorkers <= 9200; base += phpPoolWorkers {
+		if ports := pool(base); ports != nil {
+			return ports, nil
+		}
+	}
+	return nil, &AppError{Code: "NO_FREE_PORT", Message: "PHP 端口池 9100–9199 没有可用的连续四端口"}
+}
+
+// Live listeners and explicit settings take precedence, then previously assigned
+// pools, then new installations. Uninstalled versions cannot reserve ports.
+func planPHPPools(next, current map[string]*serviceEntry, prefs servicePortPreferences) {
+	used := map[int]bool{}
+	var pending []string
+	for id, e := range next {
+		if old := current[id]; old != nil && old.child != nil {
+			reserveServicePorts(used, old)
+		} else if _, fixed := prefs.settings["portOverride."+id]; e.pkg.ID != "php" || fixed || e.status.LastError != nil {
+			reserveServicePorts(used, e)
+		} else {
+			pending = append(pending, id)
+		}
+	}
+	sort.Slice(pending, func(i, j int) bool {
+		_, a := prefs.assigned[pending[i]]
+		_, b := prefs.assigned[pending[j]]
+		if a != b {
+			return a
+		}
+		return pending[i] < pending[j]
+	})
+	for _, id := range pending {
+		e := next[id]
+		ports, err := choosePHPPool(e.status.Port, false, used, nil)
+		if err != nil {
+			e.status.Port, e.status.State, e.status.LastError = 0, "error", publicError(err)
+			continue
+		}
+		e.status.Port = ports[0]
+		for _, port := range ports {
+			used[port] = true
+		}
+	}
+}
 
 func phpIniQuote(path string) (string, error) {
 	value := filepath.ToSlash(DisplayPath(path))
@@ -60,75 +138,28 @@ func (c *Core) preparePHP(ctx context.Context, e *serviceEntry, r *resolvedServi
 		return err
 	}
 	defer unlock()
-	rows, err := c.Store.db.QueryContext(ctx, "SELECT service_id, base_port FROM port_assign")
-	if err != nil {
-		return err
-	}
 	used := map[int]bool{}
-	for rows.Next() {
-		var id string
-		var port int
-		if err = rows.Scan(&id, &port); err != nil {
-			rows.Close()
-			return err
-		}
-		if id == e.status.ID {
-			continue
-		}
-		count := 1
-		if strings.HasPrefix(id, "php@") {
-			count = phpPoolWorkers
-		}
-		for offset := 0; offset < count; offset++ {
-			used[port+offset] = true
+	c.services.mu.RLock()
+	for _, other := range c.services.entries {
+		if other != e {
+			reserveServicePorts(used, other)
 		}
 	}
-	err = rows.Err()
-	rows.Close()
+	c.services.mu.RUnlock()
+	_, fixed, err := c.Store.setting(ctx, "portOverride."+e.status.ID)
 	if err != nil {
 		return err
 	}
-	override, fixed, err := c.Store.setting(ctx, "portOverride."+e.status.ID)
+	ports, err := choosePHPPool(r.port, fixed, used, func(ports []int) bool {
+		return checkServicePorts(ctx, ports) == nil
+	})
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	if err != nil {
 		return err
 	}
-	base := r.port
-	if fixed {
-		base, err = strconv.Atoi(override)
-		if err != nil {
-			return invalid("PHP 池端口无效")
-		}
-	}
-	pool := func(base int) []int {
-		if base < 1 || base > 65535-phpPoolWorkers+1 {
-			return nil
-		}
-		ports := make([]int, phpPoolWorkers)
-		for offset := range ports {
-			ports[offset] = base + offset
-			if used[base+offset] {
-				return nil
-			}
-		}
-		return ports
-	}
-	ports := pool(base)
-	if len(ports) == 0 || checkServicePorts(ctx, ports) != nil {
-		if fixed {
-			return &AppError{Code: "PHP_POOL_PORT_CONFLICT", Message: "指定的 PHP 四端口池存在冲突，请调整端口"}
-		}
-		ports = nil
-		for candidate := 9100; candidate+phpPoolWorkers <= 9200; candidate += phpPoolWorkers {
-			proposed := pool(candidate)
-			if len(proposed) > 0 && checkServicePorts(ctx, proposed) == nil {
-				base, ports = candidate, proposed
-				break
-			}
-		}
-	}
-	if len(ports) != phpPoolWorkers {
-		return &AppError{Code: "NO_FREE_PORT", Message: "PHP 端口池 9100–9199 没有可用的连续四端口"}
-	}
+	base := ports[0]
 	if _, err = c.Store.db.ExecContext(ctx, "INSERT INTO port_assign(service_id,base_port) VALUES(?,?) ON CONFLICT(service_id) DO UPDATE SET base_port=excluded.base_port", e.status.ID, base); err != nil {
 		return err
 	}

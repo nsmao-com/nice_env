@@ -8,6 +8,8 @@ import (
 	"syscall"
 )
 
+func FileBusy(err error) bool { return errors.Is(err, syscall.EBUSY) }
+
 func Lock(path string) (func() error, error) {
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {

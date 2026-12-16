@@ -170,6 +170,9 @@ func (c *Core) terminalEnvironment(ctx context.Context, siteID string) (terminal
 	if err = validateJSCLI(selected); err != nil {
 		return out, err
 	}
+	if _, composer := selected["composer"]; composer && selected["php"].Install == nil {
+		out.Warnings = append(out.Warnings, "Composer 需要 PHP，当前未选择受管 PHP，请确认系统终端可以执行 php 命令。")
+	}
 	sort.Slice(out.Entries, func(i, j int) bool {
 		a, b := out.Entries[i], out.Entries[j]
 		if commandPriority(a.ID) != commandPriority(b.ID) {

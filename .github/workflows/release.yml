@@ -77,7 +77,7 @@ jobs:
         shell: bash
         env: { NICEENV_WAILS_HOME: "${{ runner.temp }}/niceenv-check" }
         run: node scripts/wails-port-status.mjs --require-complete
-      - name: Verify native macOS Node installation and executable links
+      - name: Verify native macOS Node, NATS and Composer installations
         if: runner.os == 'macOS'
         shell: bash
         timeout-minutes: 5
@@ -103,6 +103,29 @@ jobs:
           }
           call('uninstall_package', {id});
           assert(!existsSync(installPath));
+          for (const [name, version] of [['nats', '2.15.0'], ['composer', '2.10.3']]) {
+            const item = call('list_packages').find(p => p.id === name && p.version === version);
+            assert(item && item.arch.includes(process.arch) && item.sha256);
+            const id = `${name}@${version}`;
+            const { installPath } = call('install_package', {id});
+            assert(existsSync(join(installPath, item.entry)));
+            if (name === 'nats') {
+              const output = execFileSync(join(installPath, item.entry), ['--version'], {encoding: 'utf8'});
+              assert(output.includes(version));
+            } else {
+              const cli = join(installPath, 'composer');
+              execFileSync('/bin/sh', ['-n', cli]);
+              const entry = call('terminal_environment').entries.find(e => e.id === name);
+              assert(entry && realpathSync(entry.binDir) === realpathSync(installPath));
+              const { spawnSync } = require('node:child_process');
+              if (spawnSync('php', ['-v']).status === 0) {
+                const output = execFileSync(cli, ['--version', '--no-ansi'], {encoding: 'utf8'});
+                assert(output.includes(version));
+              }
+            }
+            call('uninstall_package', {id});
+            assert(!existsSync(installPath));
+          }
           NODE
       - name: Install NSIS
         if: runner.os == 'Windows'

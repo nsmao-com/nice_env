@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -10,6 +11,51 @@ import (
 	"sort"
 	"strings"
 )
+
+func (c *Core) caddySiteImport() string {
+	return "import " + caddyPath(filepath.Join(c.Home, "etc", "caddy", "sites", "*.conf"))
+}
+
+// Caddy expands imports to absolute paths before globbing. A literal '[' in
+// the home directory breaks even a relative import. Expand only our own
+// top-level directive, keeping the editable Caddyfile and site files separate.
+func (c *Core) caddyRuntimeText(text string, sites map[string]string) (string, error) {
+	if !strings.ContainsAny(DisplayPath(c.Home), "[?*") {
+		return text, nil
+	}
+	include := c.caddySiteImport()
+	tokens, err := caddyTokens(text)
+	if err != nil {
+		return "", err
+	}
+	for _, token := range tokens {
+		if token.depth != 0 || token.quoted || token.value != "import" {
+			continue
+		}
+		line, _, _ := strings.Cut(text[token.start:], "\n")
+		if strings.TrimSpace(line) != include {
+			continue
+		}
+		if sites == nil {
+			sites, err = c.webSiteSnapshot("caddy")
+			if err != nil {
+				return "", err
+			}
+		}
+		var out strings.Builder
+		out.WriteString(text[:token.start])
+		for _, id := range slices.Sorted(maps.Keys(sites)) {
+			if out.Len()+len(sites[id])+len(text)-token.start > maxTextFile {
+				return "", invalid("Caddy 站点配置合并后超过 8 MiB")
+			}
+			out.WriteString(sites[id])
+			out.WriteByte('\n')
+		}
+		out.WriteString(text[token.start+len(line):])
+		return out.String(), nil
+	}
+	return text, nil
+}
 
 func (c *Core) prepareCaddy(ctx context.Context, e *serviceEntry, r *resolvedService) error {
 	r.etc = filepath.Join(c.Home, "etc", "caddy", e.pkg.Version)
@@ -107,7 +153,7 @@ func (c *Core) prepareCaddy(ctx context.Context, e *serviceEntry, r *resolvedSer
 	for _, change := range edits {
 		text = text[:change.start] + change.value + text[change.end:]
 	}
-	include := "import " + caddyPath(filepath.Join(c.Home, "etc", "caddy", "sites", "*.conf"))
+	include := c.caddySiteImport()
 	if !strings.Contains(text, include) {
 		text += "\n" + include + "\n"
 	}
@@ -119,7 +165,15 @@ func (c *Core) prepareCaddy(ctx context.Context, e *serviceEntry, r *resolvedSer
 	}
 	text = fallback.ReplaceAllString(text, fmt.Sprintf("http://127.0.0.1:%d {\n    bind %s\n    respond NiceEnv\n}", options.http, bind))
 	target := configTarget{spec: configSpecs[10], key: "caddy-conf@" + e.pkg.Version, path: path, program: r.program, version: e.pkg.Version}
-	validation, err := c.validateConfig(ctx, target, text)
+	r.siteConfigs, err = c.webSiteSnapshot("caddy")
+	if err != nil {
+		return err
+	}
+	live, err := c.caddyRuntimeText(text, r.siteConfigs)
+	if err != nil {
+		return err
+	}
+	validation, err := c.validateConfig(ctx, target, live)
 	if err != nil {
 		return err
 	}
@@ -133,13 +187,18 @@ func (c *Core) prepareCaddy(ctx context.Context, e *serviceEntry, r *resolvedSer
 	if err = c.writeConfigExpected(ctx, target, text, expected, !exists); err != nil {
 		return err
 	}
+	if live != text {
+		path = filepath.Join(r.data, "Caddyfile.runtime")
+		if err = writePrivateAtomic(path, []byte(live)); err != nil {
+			return err
+		}
+	}
 	r.args = []string{"run", "--config", DisplayPath(path), "--adapter", "caddyfile"}
 	r.stopArgs = nil
 	r.cwd = filepath.Dir(r.program)
 	r.env["XDG_DATA_HOME"] = DisplayPath(filepath.Join(r.data, "xdg"))
 	r.env["XDG_CONFIG_HOME"] = r.env["XDG_DATA_HOME"]
-	r.siteConfigs, err = c.webSiteSnapshot("caddy")
-	return err
+	return nil
 }
 func (c *Core) reloadCaddy(ctx context.Context) error {
 	e, err := c.serviceEntry("caddy", "")

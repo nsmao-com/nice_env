@@ -328,6 +328,11 @@ func (c *Core) installPackage(parent context.Context, key, request string) (resu
 	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
 		return nil, &AppError{Code: "ENTRY_MISSING", Message: "解压后找不到清单声明的入口文件，未发布安装", Detail: key + "：" + pkg.Entry}
 	}
+	if pkg.ID == "composer" && pkg.Entry == "composer.phar" {
+		if err = prepareComposerCLI(prepared); err != nil {
+			return nil, err
+		}
+	}
 	if pkg.Run != nil && pkg.Run.InitBin != "" {
 		initProgram, err := relativePath(filepath.Dir(program), pkg.Run.InitBin)
 		if err != nil {

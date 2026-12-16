@@ -67,6 +67,9 @@ func runtimeCLI(p Package) (string, error) {
 		return "", invalid("没有命令行入口")
 	}
 	parent := filepath.Dir(entry)
+	if p.ID == "composer" && entry == "composer.phar" {
+		entry, _ = composerLauncher()
+	}
 	if p.ID == "php" {
 		name := "php"
 		if runtime.GOOS == "windows" {
@@ -100,6 +103,11 @@ func runtimeDirectory(p Package) (string, error) {
 	root, err := filepath.EvalSymlinks(DisplayPath(p.Install.InstallPath))
 	if err != nil {
 		return "", err
+	}
+	if p.ID == "composer" && p.Entry == "composer.phar" {
+		if info, err := os.Lstat(filepath.Join(root, p.Entry)); err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
+			return "", invalid("Composer 安装文件缺失，请重新安装该版本")
+		}
 	}
 	path, err := relativePath(root, entry)
 	if err != nil {

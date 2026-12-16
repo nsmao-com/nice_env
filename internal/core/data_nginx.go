@@ -109,7 +109,20 @@ func planNginxMove(ctx context.Context, root string, rebase dataPathRebase, over
 		// The Windows extended path prefix is not part of the include pattern.
 		path = DisplayPath(toCopy(path))
 		paths := []string{path}
-		if glob && strings.ContainsAny(path, "*?[") {
+		if glob && runtime.GOOS == "windows" && pathWithin(root, path) {
+			// The managed root is literal. Win32 treats brackets in filenames
+			// literally, whereas filepath.Glob would parse them as a character class.
+			rel, err := filepath.Rel(DisplayPath(root), path)
+			if err != nil {
+				return nil, err
+			}
+			if strings.ContainsAny(rel, "*?") {
+				paths, err = globUnder(root, strings.ReplaceAll(filepath.ToSlash(rel), "[", "[[]"))
+				if err != nil {
+					return nil, err
+				}
+			}
+		} else if glob && strings.ContainsAny(path, "*?[") {
 			// Go's bracket and escape matching is not identical to native nginx
 			// glob on every supported OS. Do not guess which files nginx loads.
 			if strings.ContainsAny(path, "[\\") && runtime.GOOS != "windows" || strings.Contains(path, "[") {

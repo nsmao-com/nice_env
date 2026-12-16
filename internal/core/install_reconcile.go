@@ -116,6 +116,11 @@ func (c *Core) reconcilePackages(ctx context.Context) (any, error) {
 	return result, nil
 }
 func (c *Core) reconcilePackageRecord(ctx context.Context, pkg Package, root string, modified time.Time) (map[string]any, bool, error) {
+	if pkg.ID == "composer" && pkg.Entry == "composer.phar" {
+		if err := prepareComposerCLI(root); err != nil {
+			return nil, false, err
+		}
+	}
 	var existing string
 	err := c.Store.db.QueryRowContext(ctx, "SELECT install_path FROM installed WHERE id=? AND version=?", pkg.ID, pkg.Version).Scan(&existing)
 	if err == nil {

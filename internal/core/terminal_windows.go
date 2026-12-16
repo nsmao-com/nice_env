@@ -34,7 +34,7 @@ func launchTerminal(ctx context.Context, environment terminalEnvironment) error 
 	}
 	// A visible console is intentional only for the user's Open Terminal action.
 	command := exec.Command(filepath.Join(dir, "WindowsPowerShell", "v1.0", "powershell.exe"), "-NoLogo", "-NoProfile", "-NoExit", "-EncodedCommand", encoded)
-	command.Dir = string(environment.CWD)
+	command.Dir = DisplayPath(string(environment.CWD))
 	command.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NEW_CONSOLE}
 	if err = command.Start(); err != nil {
 		return &AppError{Code: "TERMINAL_OPEN_FAILED", Message: "无法打开 PowerShell", Detail: err.Error()}

@@ -418,6 +418,9 @@ func rebaseConfigLine(r dataPathRebase, rel, line string) (string, error) {
 	if directive == "output" && tokens[1].value == "file" {
 		indices = []int{2}
 	}
+	if directive == "storage" && tokens[1].value == "file_system" && strings.Contains(filepath.ToSlash(rel), "/caddy/") {
+		indices = []int{2}
+	}
 	if directive == "fastcgi_param" && len(tokens) > 2 && slices.Contains([]string{"SCRIPT_FILENAME", "DOCUMENT_ROOT"}, tokens[1].value) {
 		indices = []int{2}
 	}

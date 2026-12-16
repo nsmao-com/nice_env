@@ -360,7 +360,7 @@ func (c *Core) startServiceAttempt(ctx context.Context, e *serviceEntry, automat
 	e.revision = revision
 	c.services.mu.Unlock()
 	spec := process.Spec{Program: r.program, Args: r.args, Directory: r.cwd, Environment: r.env, RemoveEnvironment: r.removeEnvironment, Stdout: log, Stderr: log}
-	if e.pkg.ID == "nats" || e.pkg.ID == "rnacos" {
+	if e.pkg.ID == "nats" || e.pkg.ID == "rnacos" || e.pkg.ID == "etcd" || e.pkg.ID == "mailpit" {
 		spec.ConsoleSignals = true
 		spec.ConsoleInterrupt = true
 	}

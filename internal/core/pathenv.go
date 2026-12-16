@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 
@@ -518,14 +519,14 @@ func (c *Core) pathCommand(ctx context.Context, data json.RawMessage, action str
 			s.Versions[in.ID] = in.Version
 			ids = append(ids, in.ID)
 			s.Enabled = true
+			dependency := ""
 			if in.ID == "npm" || in.ID == "pnpm" {
-				found := false
-				for _, id := range ids {
-					found = found || id == "node"
-				}
-				if !found {
-					ids = append(ids, "node")
-				}
+				dependency = "node"
+			} else if in.ID == "composer" && chosen["php"].Install != nil {
+				dependency = "php"
+			}
+			if dependency != "" && !slices.Contains(ids, dependency) {
+				ids = append(ids, dependency)
 			}
 		}
 		sort.Strings(ids)

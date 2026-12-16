@@ -217,8 +217,7 @@ func readCertificateSource(path string) ([]byte, error) {
 	return data, nil
 }
 func (c *Core) readCertFile(path string) ([]byte, error) {
-	path = DisplayPath(path)
-	rel, err := filepath.Rel(c.Home, path)
+	rel, err := filepath.Rel(DisplayPath(c.Home), DisplayPath(path))
 	if err != nil || !filepath.IsLocal(rel) || !strings.HasPrefix(filepath.ToSlash(rel), "certs/") {
 		return nil, invalid("证书路径不在托管目录中")
 	}
@@ -685,8 +684,7 @@ func (c *Core) validateCertificatePath(r certRecord) error {
 		return invalid("证书类型无效")
 	}
 	for _, pair := range [][2]string{{string(r.CertPath), filepath.Join(dir, stem+".crt")}, {string(r.KeyPath), filepath.Join(dir, stem+".key")}} {
-		rel, err := filepath.Rel(pair[1], DisplayPath(pair[0]))
-		if err != nil || rel != "." {
+		if !sameLocalPath(pair[1], pair[0]) {
 			return invalid("证书记录与托管文件位置不一致")
 		}
 	}
@@ -971,7 +969,7 @@ func (c *Core) exportCertificate(ctx context.Context, id, outPath, format, passw
 	if err != nil {
 		return "", err
 	}
-	if rel, err := filepath.Rel(managed, target); err == nil && filepath.IsLocal(rel) {
+	if pathWithin(managed, target) {
 		return "", invalid("不能导出到托管证书目录")
 	}
 	// Exclusive publication also prevents overwriting an existing hardlink or
@@ -1070,7 +1068,7 @@ func (c *Core) registerCertificates() {
 		}
 		defer unlock()
 		id := strings.TrimSuffix(filepath.Base(in.Path), ".crt")
-		if filepath.Clean(in.Path) != filepath.Join(c.Home, "certs", "imported", id+".crt") {
+		if !safePart(id) || !sameLocalPath(in.Path, filepath.Join(c.Home, "certs", "imported", id+".crt")) {
 			return nil, invalid("请选择托管导入证书")
 		}
 		return true, c.deleteCertificate(ctx, id, true)

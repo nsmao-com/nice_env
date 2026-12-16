@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -198,6 +199,32 @@ func verifyNPMArchive(ctx context.Context, id, version, address, sha, archive st
 	}
 	return nil
 }
+func composerLauncher() (string, string) {
+	if runtime.GOOS == "windows" {
+		return "composer.cmd", "@echo off\r\nsetlocal DisableDelayedExpansion\r\nphp \"%~dp0composer.phar\" %*\r\n"
+	}
+	return "composer", "#!/bin/sh\nexec php \"$(dirname \"$0\")/composer.phar\" \"$@\"\n"
+}
+
+// Keep the PHAR as the package entry for project checks. The adjacent command
+// follows the terminal's selected PHP, including after a directory migration.
+func prepareComposerCLI(root string) error {
+	name, script := composerLauncher()
+	path := filepath.Join(root, name)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0755)
+	if os.IsExist(err) {
+		return nil // Never replace an existing user launcher during reconciliation.
+	}
+	if err != nil {
+		return err
+	}
+	_, writeErr := f.WriteString(script)
+	if err = errors.Join(writeErr, f.Close()); err != nil {
+		return errors.Join(err, os.Remove(path))
+	}
+	return nil
+}
+
 func prepareJSCLI(id, version, address, entry, root string) error {
 	name, err := npmPackageName(id, version, address)
 	if err != nil {

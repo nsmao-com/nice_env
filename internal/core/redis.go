@@ -159,6 +159,10 @@ func (c *Core) redisConnect(ctx context.Context, e *serviceEntry, credentials *r
 	c.services.mu.RLock()
 	port, child := e.resolved.port, e.child
 	program, configPath := e.resolved.program, filepath.Join(e.resolved.etc, "redis.conf")
+	configArg := ""
+	if len(e.resolved.args) > 0 {
+		configArg = e.resolved.args[0]
+	}
 	c.services.mu.RUnlock()
 	conn, err := (&net.Dialer{Timeout: 3 * time.Second}).DialContext(ctx, "tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
 	if err != nil {
@@ -200,7 +204,8 @@ func (c *Core) redisConnect(ctx context.Context, e *serviceEntry, credentials *r
 		if strings.HasPrefix(reported, "/cygdrive/") && len(reported) > 11 {
 			reported = reported[10:11] + ":" + reported[11:]
 		}
-		if !strings.EqualFold(filepath.Clean(filepath.FromSlash(reported)), filepath.Clean(configPath)) {
+		// Redis 7+ can echo the exact glob-escaped MSYS operand from startup.
+		if reported == "" || r.info["config_file"] != configArg && !sameLocalPath(filepath.FromSlash(reported), configPath) {
 			return nil, invalid("Redis 返回的配置路径与当前实例不符")
 		}
 		if err = c.verifyDatabaseListener(ctx, e); err != nil {

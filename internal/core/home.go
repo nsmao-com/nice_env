@@ -293,8 +293,7 @@ func ensureLegacyServicesStopped(ctx context.Context, home string) error {
 		if err != nil || exe == "" {
 			continue
 		}
-		rel, err := filepath.Rel(root, DisplayPath(exe))
-		if err == nil && filepath.IsLocal(rel) {
+		if pathWithin(root, exe) {
 			return &AppError{Code: "LEGACY_SERVICE_RUNNING", Message: "旧版服务仍在运行，请先在旧版停止服务后升级", Detail: fmt.Sprintf("PID %d · %s", p.Pid, DisplayPath(exe))}
 		}
 	}

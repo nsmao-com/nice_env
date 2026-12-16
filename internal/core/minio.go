@@ -197,7 +197,7 @@ func resolveMinIO(p Package, r *resolvedService) error {
 	}
 	// These variables replace positional disks, including remote cluster members.
 	for _, key := range []string{"MINIO_ARGS", "MINIO_VOLUMES", "MINIO_ENDPOINTS"} {
-		if env[key] != "" && filepath.Clean(env[key]) != filepath.Join(r.data, "data") {
+		if env[key] != "" && !sameLocalPath(env[key], filepath.Join(r.data, "data")) {
 			return invalid("MinIO 环境变量不能将受管实例重定向到其他数据目录或集群")
 		}
 	}
@@ -345,7 +345,7 @@ func minioYAML(data []byte, r *resolvedService, env map[string]string) (string, 
 		}
 		paths = pools[0].Args
 	}
-	if len(paths) != 1 || minioPath(r.cwd, paths[0]) != filepath.Join(r.data, "data") {
+	if len(paths) != 1 || !sameLocalPath(minioPath(r.cwd, paths[0]), filepath.Join(r.data, "data")) {
 		return "", invalid("MinIO YAML 存储池必须指向当前受管数据目录")
 	}
 	if _, ok := env["MINIO_ROOT_USER"]; !ok {

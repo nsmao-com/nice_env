@@ -299,6 +299,9 @@ func validateMoveDirectory(p string) error {
 	return nil
 }
 func skipMoveFile(rel string) bool {
+	if filepath.ToSlash(rel) == "data/caddy/Caddyfile.runtime" {
+		return true // Rebuilt from the migrated Caddyfile and current site snapshot.
+	}
 	first, _, _ := strings.Cut(filepath.ToSlash(rel), "/")
 	switch first {
 	case "webview", "webview2", "service-locks", "cron-locks", "certauto-locks":

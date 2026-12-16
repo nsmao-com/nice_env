@@ -405,6 +405,13 @@ func (c *Core) validateConfig(ctx context.Context, target configTarget, content 
 	if err := managedDirectory(c.Home, filepath.Dir(target.path)); err != nil {
 		return result, err
 	}
+	if target.spec.pkg == "caddy" {
+		expanded, err := c.caddyRuntimeText(content, nil)
+		if err != nil {
+			return result, err
+		}
+		content = expanded
+	}
 	file, err := os.CreateTemp(filepath.Dir(target.path), ".niceenv-validate-")
 	if err != nil {
 		return result, err

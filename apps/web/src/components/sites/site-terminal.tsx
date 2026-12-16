@@ -163,8 +163,10 @@ export function SiteTerminalButton({ site, showLabel = false, disabled = false, 
                 const selected = Object.hasOwn(draft.versions, option.id) ? draft.versions[option.id] : undefined;
                 const detected = draft.base.detected.find((entry) => entry.id === option.id);
                 const missing = !!selected && !option.versions.some((candidate) => sameVersion(candidate, selected));
-                const inherit = detected ? (detected.resolvedVersion ? t("sites.project.autoVersion").replace("{version}", detected.resolvedVersion) : t("sites.project.autoIssue")) : option.id === "php" && draft.base.phpVersion
-                  ? t("sites.project.followPhp").replace("{version}", draft.base.phpVersion) : t("sites.project.followPath");
+                const siteVersion = draft.base.siteVersions?.[option.id];
+                const inherit = detected ? (detected.resolvedVersion ? t("sites.project.autoVersion").replace("{version}", detected.resolvedVersion) : t("sites.project.autoIssue"))
+                  : option.id === "php" && draft.base.phpVersion ? t("sites.project.followPhp").replace("{version}", draft.base.phpVersion)
+                  : siteVersion ? t("sites.project.followApp").replace("{version}", siteVersion) : t("sites.project.followPath");
                 return <div key={option.id} className="space-y-2 border-b border-dashed border-separator py-3 last:border-0">
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
                     <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{option.label}</span>

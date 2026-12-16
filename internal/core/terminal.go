@@ -129,6 +129,11 @@ func (c *Core) terminalEnvironment(ctx context.Context, siteID string) (terminal
 			required["php"] = siteRuntime.PHPVersion
 			sources["php"] = "站点 PHP 版本"
 		}
+		for id, version := range view.SiteVersions {
+			if required[id] == "" {
+				required[id], sources[id] = version, "站点应用版本"
+			}
+		}
 		if err = validateRuntimeVersions(required, packages); err != nil {
 			return out, err
 		}
@@ -142,6 +147,10 @@ func (c *Core) terminalEnvironment(ctx context.Context, siteID string) (terminal
 	if err != nil {
 		return out, err
 	}
+	if required["node"] == "" && (required["npm"] != "" || required["pnpm"] != "") && chosen["node"].Install != nil {
+		required["node"] = chosen["node"].Version
+		sources["node"] = "项目包管理器依赖"
+	}
 	selected := map[string]Package{}
 	for id, version := range selection.Versions {
 		if _, ok := chosen[id]; !ok && pathWants(selection, id) {
@@ -154,6 +163,14 @@ func (c *Core) terminalEnvironment(ctx context.Context, siteID string) (terminal
 		}
 		if _, err := runtimeCLI(p); err != nil {
 			continue
+		}
+		// A pinned Node may be older than the global npm/pnpm. Never let an
+		// inherited manager block this project or shadow the bundled npm.
+		if (id == "npm" || id == "pnpm") && required["node"] != "" && required[id] == "" {
+			if err := validateJSCLI(map[string]Package{"node": chosen["node"], id: p}); err != nil {
+				out.Warnings = append(out.Warnings, "已跳过全局 "+id+"："+publicError(err).Message)
+				continue
+			}
 		}
 		dir, err := runtimeDirectory(p)
 		if err != nil {
@@ -185,22 +202,37 @@ func (c *Core) terminalEnvironment(ctx context.Context, siteID string) (terminal
 	})
 	sort.Strings(out.Warnings)
 	dirs := []string{}
-	javaHome := ""
 	for _, entry := range out.Entries {
 		dirs = append(dirs, string(entry.BinDir))
-		if entry.ID == "temurin-jdk21" {
-			javaHome = DisplayPath(filepath.Dir(string(entry.BinDir)))
-		}
 	}
 	out.Script = terminalScript(dirs)
-	// Gradle and Tomcat prefer an inherited JAVA_HOME over the selected PATH.
-	if javaHome != "" {
-		if runtime.GOOS == "windows" {
-			out.Script += "\n$env:JAVA_HOME = " + powershellQuote(javaHome)
-		} else {
-			out.Script += "\nexport JAVA_HOME=" + shellQuote(javaHome)
+	// The SDK tools may prefer an inherited home over the selected PATH.
+	for _, entry := range out.Entries {
+		var key string
+		switch entry.ID {
+		case "temurin-jdk21":
+			key = "JAVA_HOME"
+		case "go":
+			key = "GOROOT"
+		case "python":
+			// Allow CPython and virtual environments to locate their own stdlib.
+			if runtime.GOOS == "windows" {
+				out.Script += "\n$env:PYTHONHOME = $null"
+			} else {
+				out.Script += "\nunset PYTHONHOME"
+			}
+			continue
+		default:
+			continue
 		}
-	} else if selected["gradle"].Install != nil || selected["tomcat"].Install != nil {
+		value := DisplayPath(filepath.Dir(string(entry.BinDir)))
+		if runtime.GOOS == "windows" {
+			out.Script += "\n$env:" + key + " = " + powershellQuote(value)
+		} else {
+			out.Script += "\nexport " + key + "=" + shellQuote(value)
+		}
+	}
+	if selected["temurin-jdk21"].Install == nil && (selected["gradle"].Install != nil || selected["tomcat"].Install != nil) {
 		out.Warnings = append(out.Warnings, "Gradle 和 Tomcat 需要 Java，当前未选择受管 JDK，请确认系统 JAVA_HOME 或 java 命令可用。")
 	}
 	payload, _ := json.Marshal([]any{out, siteID, projectRevision})

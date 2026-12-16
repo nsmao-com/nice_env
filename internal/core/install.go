@@ -4,9 +4,12 @@ import (
 	"bufio"
 	"context"
 	"crypto/sha256"
+	"crypto/sha512"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"hash"
 	"io"
 	"maps"
 	"net/http"
@@ -333,6 +336,11 @@ func (c *Core) installPackage(parent context.Context, key, request string) (resu
 			return nil, err
 		}
 	}
+	if pkg.ID == "python" && pkg.Entry == "tools/python.exe" && strings.HasPrefix(pkg.URL, pythonNuGetBase) {
+		if err = preparePythonCLI(prepared); err != nil {
+			return nil, err
+		}
+	}
 	if pkg.Run != nil && pkg.Run.InitBin != "" {
 		initProgram, err := relativePath(filepath.Dir(program), pkg.Run.InitBin)
 		if err != nil {
@@ -539,7 +547,16 @@ func (c *Core) downloadPackageOnce(ctx context.Context, key, request, address, c
 			os.Remove(target)
 		}
 	}()
-	hash := sha256.New()
+	var digest hash.Hash = sha256.New()
+	if checksum == "" && strings.HasPrefix(address, pythonNuGetBase) {
+		// Online versions are not pinned by the bundled manifest. NuGet
+		// supplies the package SHA-512 in the blob metadata.
+		value, err := base64.StdEncoding.DecodeString(response.Header.Get("x-ms-meta-sha512"))
+		if err != nil || len(value) != sha512.Size {
+			return invalid("Python 下载源未返回有效的 SHA-512 校验值")
+		}
+		digest, checksum = sha512.New(), hex.EncodeToString(value)
+	}
 	buffer := make([]byte, 128*1024)
 	received := int64(0)
 	start, last := time.Now(), time.Time{}
@@ -556,7 +573,7 @@ func (c *Core) downloadPackageOnce(ctx context.Context, key, request, address, c
 			if _, err = file.Write(buffer[:n]); err != nil {
 				return err
 			}
-			_, _ = hash.Write(buffer[:n])
+			_, _ = digest.Write(buffer[:n])
 			if time.Since(last) >= 200*time.Millisecond {
 				last = time.Now()
 				speed := int64(float64(received) / max(.001, time.Since(start).Seconds()))
@@ -576,8 +593,8 @@ func (c *Core) downloadPackageOnce(ctx context.Context, key, request, address, c
 	if received == 0 || response.ContentLength >= 0 && received != response.ContentLength {
 		return &AppError{Code: "DOWNLOAD_INCOMPLETE", Message: "下载文件为空或不完整"}
 	}
-	if checksum != "" && !strings.EqualFold(hex.EncodeToString(hash.Sum(nil)), checksum) {
-		return &AppError{Code: "CHECKSUM_MISMATCH", Message: "套件 SHA-256 校验失败，未安装"}
+	if checksum != "" && !strings.EqualFold(hex.EncodeToString(digest.Sum(nil)), checksum) {
+		return &AppError{Code: "CHECKSUM_MISMATCH", Message: "套件文件校验失败，未安装"}
 	}
 	if err = file.Sync(); err != nil {
 		return err
@@ -586,7 +603,7 @@ func (c *Core) downloadPackageOnce(ctx context.Context, key, request, address, c
 		return err
 	}
 	complete = true
-	if checksum != "" && received <= 128*1024*1024 {
+	if len(checksum) == sha256.Size*2 && received <= 128*1024*1024 {
 		// Cache failure must not invalidate a verified package already downloaded.
 		_ = c.cacheVerifiedDownload(ctx, checksum, target)
 	}

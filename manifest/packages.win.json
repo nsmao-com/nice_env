@@ -1,5 +1,5 @@
 {
-  "revision": 52,
+  "revision": 53,
   "updated": "2026-12-16",
   "packages": [
     {
@@ -556,7 +556,7 @@
       "version": "3.12.9",
       "category": "runtime",
       "displayName": "Python 3.12",
-      "description": "Python 3.12 嵌入式运行时（embeddable），轻量、适合脚本与工具链",
+      "description": "Python 官方 NuGet 运行时，包含 pip 和 venv",
       "os": [
         "windows"
       ],
@@ -564,10 +564,10 @@
         "x64"
       ],
       "kind": "archive",
-      "url": "https://www.python.org/ftp/python/3.12.9/python-3.12.9-embed-amd64.zip",
-      "sha256": "615861fb801e8b04c847598db4e1e46e4b046295017caa37cb5486dde72b5865",
-      "sizeBytes": 11098289,
-      "entry": "python.exe",
+      "url": "https://api.nuget.org/v3-flatcontainer/python/3.12.9/python.3.12.9.nupkg",
+      "sha256": "b7240e3117d94dc2446c4b1250e31306adc817934706937d0992c78f937487ba",
+      "sizeBytes": 14469008,
+      "entry": "tools/python.exe",
       "homepage": "https://www.python.org"
     },
     {
@@ -925,7 +925,7 @@
       "version": "3.13.7",
       "category": "runtime",
       "displayName": "Python 3.13",
-      "description": "Python 3.13 嵌入式运行时",
+      "description": "Python 官方 NuGet 运行时，包含 pip 和 venv",
       "os": [
         "windows"
       ],
@@ -933,10 +933,10 @@
         "x64"
       ],
       "kind": "archive",
-      "url": "https://www.python.org/ftp/python/3.13.7/python-3.13.7-embed-amd64.zip",
-      "sha256": "f6cca216a359be84797cabb54149ce5e062afb16cc7567eb7fc51cacb2d86b65",
-      "sizeBytes": 10922561,
-      "entry": "python.exe",
+      "url": "https://api.nuget.org/v3-flatcontainer/python/3.13.7/python.3.13.7.nupkg",
+      "sha256": "e74272a824e23702dfb5f3e11c3660ceabac7487e3366d4551391db5cd762853",
+      "sizeBytes": 14176560,
+      "entry": "tools/python.exe",
       "homepage": "https://www.python.org"
     },
     {
@@ -944,7 +944,7 @@
       "version": "3.11.9",
       "category": "runtime",
       "displayName": "Python 3.11",
-      "description": "Python 3.11 嵌入式运行时（老项目兼容）",
+      "description": "Python 官方 NuGet 运行时，包含 pip 和 venv",
       "os": [
         "windows"
       ],
@@ -952,10 +952,10 @@
         "x64"
       ],
       "kind": "archive",
-      "url": "https://www.python.org/ftp/python/3.11.9/python-3.11.9-embed-amd64.zip",
-      "sha256": "009d6bf7e3b2ddca3d784fa09f90fe54336d5b60f0e0f305c37f400bf83cfd3b",
-      "sizeBytes": 11249023,
-      "entry": "python.exe",
+      "url": "https://api.nuget.org/v3-flatcontainer/python/3.11.9/python.3.11.9.nupkg",
+      "sha256": "9283876d58c017e0e846f95b490da3bca0fc0a6ee1134b2870677cfb7eec3c67",
+      "sizeBytes": 17478009,
+      "entry": "tools/python.exe",
       "homepage": "https://www.python.org"
     },
     {
@@ -5768,7 +5768,7 @@
       "version": "3.14.7",
       "category": "runtime",
       "displayName": "Python 3.14.7",
-      "description": "Python 嵌入式运行时（embeddable），轻量、适合脚本与工具链",
+      "description": "Python 官方 NuGet 运行时，包含 pip 和 venv",
       "os": [
         "windows"
       ],
@@ -5776,10 +5776,10 @@
         "x64"
       ],
       "kind": "archive",
-      "url": "https://www.python.org/ftp/python/3.14.7/python-3.14.7-embed-amd64.zip",
-      "sha256": "d297e5ff019966817ad8502465176139f2d3d840fa4ed84b13bed399a6ab1f15",
-      "sizeBytes": 12673227,
-      "entry": "python.exe",
+      "url": "https://api.nuget.org/v3-flatcontainer/python/3.14.7/python.3.14.7.nupkg",
+      "sha256": "46a4da5529a92d18ff894911f6e6033a8253198d705b8161bf28c9123c87d46b",
+      "sizeBytes": 15623417,
+      "entry": "tools/python.exe",
       "homepage": "https://www.python.org"
     },
     {

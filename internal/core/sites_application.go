@@ -132,11 +132,16 @@ func (c *Core) resolveSiteApplication(ctx context.Context, e *serviceEntry) (*re
 		return nil, invalid("应用监听端口不能与 Web 服务端口相同")
 	}
 	env := map[string]string{"PATH": DisplayPath(bin) + string(os.PathListSeparator) + os.Getenv("PATH"), "PORT": strconv.Itoa(port), "HOST": u.Hostname()}
+	var removeEnvironment []string
 	if site.Runtime.Kind == "python" {
 		env["PYTHONUNBUFFERED"] = "1"
+		removeEnvironment = []string{"PYTHONHOME"}
 	}
 	if site.Runtime.Kind == "java" {
 		env["JAVA_HOME"] = DisplayPath(filepath.Dir(bin))
 	}
-	return &resolvedService{program: program, cwd: cwd, args: append([]string{}, app.Args...), data: filepath.Join(c.Home, "data", "site-app", site.ID), etc: filepath.Join(c.Home, "etc", "site-app", site.ID), log: string(e.status.LogFile), env: env, port: port, ports: []int{port}}, nil
+	if site.Runtime.Kind == "go" {
+		env["GOROOT"] = DisplayPath(filepath.Dir(bin))
+	}
+	return &resolvedService{program: program, cwd: cwd, args: append([]string{}, app.Args...), data: filepath.Join(c.Home, "data", "site-app", site.ID), etc: filepath.Join(c.Home, "etc", "site-app", site.ID), log: string(e.status.LogFile), env: env, removeEnvironment: removeEnvironment, port: port, ports: []int{port}}, nil
 }

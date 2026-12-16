@@ -121,6 +121,29 @@ jobs:
           }
           call('uninstall_package', {id});
           assert(!existsSync(installPath));
+          for (const version of ['3.13.18', '3.14.11']) {
+            const key = `python@${version}`;
+            const pkg = call('list_packages').find(p => p.id === 'python' && p.version === version);
+            assert(pkg && pkg.arch.includes(process.arch) && pkg.sha256, key);
+            const { installPath } = call('install_package', {id: key});
+            const bin = dirname(join(installPath, pkg.entry));
+            const entry = call('terminal_environment').entries.find(e => e.id === 'python');
+            assert.equal(realpathSync(entry.binDir), realpathSync(bin));
+            const options = {cwd: home, encoding: 'utf8', timeout: 60000};
+            for (const tool of ['python', 'python3']) {
+              const exe = join(bin, tool);
+              assert.equal(realpathSync(exe), realpathSync(join(installPath, pkg.entry)));
+              const output = execFileSync(exe, ['-I', '-c', 'import ssl, sqlite3, pip, platform; print(platform.python_version())'], options);
+              assert.equal(output.trim(), version);
+            }
+            const minor = version.split('.').slice(0, 2).join('.');
+            assert(execFileSync(join(bin, 'pip3'), ['--version'], options).includes(`(python ${minor})`));
+            const venv = join(home, `环境 ${version}`);
+            execFileSync(join(bin, 'python'), ['-m', 'venv', venv], options);
+            assert.equal(execFileSync(join(venv, 'bin', 'python'), ['-c', 'import pip, sys; print(sys.prefix != sys.base_prefix)'], options).trim(), 'True');
+            call('uninstall_package', {id: key});
+            assert(!existsSync(installPath));
+          }
           for (const [name, version, port] of [
             ['bun', '1.4.2'], ['deno', '2.9.7'], ['mailpit', '1.31.3', 38125],
             ['etcd', '3.7.2', 38279], ['caddy', '2.11.4', 38380],

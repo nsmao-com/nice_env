@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"niceenv/internal/process"
@@ -119,6 +120,15 @@ func (c *Core) reconcilePackages(ctx context.Context) (any, error) {
 	return result, nil
 }
 func (c *Core) reconcilePackageRecord(ctx context.Context, pkg Package, address, root string, modified time.Time) (map[string]any, bool, error) {
+	if pkg.ID == "python" && pkg.Entry == "tools/python.exe" && strings.HasPrefix(address, pythonNuGetBase) {
+		if err := preparePythonCLI(root); err != nil {
+			var invalidPackage *AppError
+			if errors.As(err, &invalidPackage) || os.IsNotExist(err) {
+				return nil, false, nil
+			}
+			return nil, false, err
+		}
+	}
 	if (pkg.ID == "npm" || pkg.ID == "pnpm") && pkg.Entry != "package/pnpm" && pkg.Entry != "package/pnpm.exe" {
 		if err := prepareJSCLI(pkg.ID, pkg.Version, address, pkg.Entry, root, true); err != nil {
 			// Ignore corrupt metadata like other invalid snapshots, but surface filesystem failures.

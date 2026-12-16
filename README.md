@@ -64,6 +64,12 @@ MySQL / MariaDB 页面可选择实例和数据库，搜索表与视图，展开�
 
 在「套件」中分别搜索 Node.js、npm、pnpm，安装需要的版本；版本菜单可刷新官方版本目录。然后打开「环境变量 → Node.js 与包管理器版本」，分别选择三个命令的版本。npm 同时提供对应的 npx，也可选择「使用 Node 自带 npm」。这些选择独立于套件默认版本和站点运行版本。
 
+从站点打开「项目版本」也可以分别固定 Node.js、npm 和 pnpm。保存前会检查所选包管理器是否兼容 Node.js。项目终端依次使用 `.niceenv.json`、项目版本文件、站点应用或 PHP 版本、全局 PATH 选择。明确固定的版本优先；若全局 npm 不兼容项目的 Node.js，终端会提示并改用 Node 自带的 npm。
+
+## Python 环境
+
+Windows 新安装使用 Python 官方 NuGet 包，提供 `python`、`python3`、`pip`、`pip3` 和 `venv`。旧的嵌入式 Python 仍沿用原安装入口，不自动替换。需要虚拟环境时可先安装另一个版本，再在站点或项目中切换。macOS 提供 Astral 的独立 CPython 3.13 和 3.14 构建。建议在项目终端执行 `python -m venv .venv`，再在虚拟环境中管理依赖。
+
 独立 npm/pnpm 安装在自己的版本目录，不覆盖 Node 自带的工具。选择包管理器时会加入已选 Node，并检查 Node 兼容性；不兼容时保留原选择。内置版本使用固定 SHA-256，目录中的其它版本在解压前校验官方 SHA-512。pnpm 9/10、11 和 12 分别使用官方 CJS、ESM 和平台原生发行包。
 
 切换后新开 NiceEnv 终端使用；已有终端、编辑器及其子终端需要重开。外部终端的系统级 PATH 或 shell 别名可能覆盖用户 PATH，可使用环境页的终端入口或注入脚本确认所选版本。项目自身的版本文件和 pnpm 的 `packageManager` 设置仍可能覆盖通用环境选择。
@@ -591,7 +597,7 @@ Apache 的隐藏目录保护仅匹配站点文档根内部的目录，允许项�
 
 ## macOS 套件支持
 
-`manifest/packages.mac.json` 收录了 Node.js、npm、pnpm、Bun、Deno、Go、Composer、
+`manifest/packages.mac.json` 收录了 Node.js、npm、pnpm、Bun、Deno、Python、Go、Composer、
 MySQL、MongoDB、MongoDB Database Tools、mongosh、mihomo、NATS、Mailpit、etcd 和 Caddy。
 具体版本按 Apple Silicon 或 Intel 架构筛选。Composer 需要本机已有可用的 PHP。
 

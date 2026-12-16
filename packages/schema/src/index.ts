@@ -278,6 +278,7 @@ export const ProjectRuntimeVersions = z.object({
   options: z.array(z.object({ id: z.string(), label: z.string(), versions: z.array(z.string()) })),
   sharedSites: z.array(z.string()),
   phpVersion: z.string().nullable(),
+  siteVersions: z.record(z.string(), z.string()).optional(),
   detected: z.array(z.object({
     id: z.string(), files: z.array(z.string()), requirements: z.array(z.string()),
     resolvedVersion: z.string().nullable(), issue: z.string().nullable(),

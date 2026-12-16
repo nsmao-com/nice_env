@@ -218,6 +218,33 @@ func prepareComposerCLI(root string) error {
 	return createLauncher(dir, name, script)
 }
 
+// CPython's NuGet distribution includes the pip module but no command
+// launchers. Resolve the sibling interpreter again on every invocation.
+func preparePythonCLI(root string) error {
+	packageRoot, err := os.OpenRoot(root)
+	if err != nil {
+		return err
+	}
+	defer packageRoot.Close()
+	dir, err := packageRoot.OpenRoot("tools")
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	for _, file := range []string{"python.exe", "Lib/venv/__init__.py", "Lib/ensurepip/__init__.py", "Lib/site-packages/pip/__main__.py"} {
+		if info, err := dir.Lstat(file); err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
+			return invalid("Python 安装包缺少 " + file + "，请重新安装")
+		}
+	}
+	const prefix = "@echo off\r\nsetlocal DisableDelayedExpansion\r\n\"%~dp0python.exe\" "
+	for _, name := range []string{"pip.cmd", "pip3.cmd"} {
+		if err := createLauncher(dir, name, prefix+"-I -m pip %*\r\n"); err != nil {
+			return err
+		}
+	}
+	return createLauncher(dir, "python3.cmd", prefix+"%*\r\n")
+}
+
 func createLauncher(dir *os.Root, path, script string) error {
 	f, err := dir.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0755)
 	if os.IsExist(err) {

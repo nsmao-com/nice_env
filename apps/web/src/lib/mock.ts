@@ -576,13 +576,16 @@ function mockProjectView(siteId: string): ProjectRuntimeVersions {
   const root = mockProjectRoot(site);
   const versions = { ...mockProjectVersions.get(root) };
   const detected = mockDetectedVersions(root);
-  const installed = Array.from(packages.values()).filter((p) => p.install && p.category === "runtime" && p.entry && !/\.(phar|php|jar|txt|json|toml|yaml|yml|md|ini)$/i.test(p.entry));
+  const app = applicationRuntime(site.runtime.kind);
+  const siteVersions = app && site.runtime.application ? { [app.id]: site.runtime.application.version } : undefined;
+  const installed = Array.from(packages.values()).filter((p) => p.install && (p.category === "runtime" || p.id === "npm" || p.id === "pnpm") && p.entry && !/\.(phar|php|jar|txt|json|toml|yaml|yml|md|ini)$/i.test(p.entry));
   const ids = [...new Set([...installed.map((p) => p.id), ...Object.keys(versions), ...detected.map((entry) => entry.id)])].sort();
   return { path: `${root}/.niceenv.json`, exists: mockProjectVersions.has(root), revision: JSON.stringify([siteId, root, mockProjectVersions.get(root) ?? null, mockProjectVersionFiles.get(root) ?? null, detected]), versions, detected,
     options: ids.map((id) => ({ id, label: terminalRuntimeLabel(id, Array.from(packages.values()).find((p) => p.id === id)?.displayName ?? id),
       versions: installed.filter((p) => p.id === id).map((p) => p.version).sort(cmpVersionDesc) })),
     sharedSites: Array.from(sites.values()).filter((other) => other.id !== siteId && mockProjectRoot(other) === root).map((other) => other.name),
     phpVersion: site.runtime.kind === "php" ? site.runtime.phpVersion ?? null : null,
+    siteVersions,
   };
 }
 
@@ -1724,6 +1727,13 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
           if (!php) throw { code: "TERMINAL_RUNTIME_UNAVAILABLE", message: `站点指定的 PHP ${site.runtime.phpVersion ?? ""} 尚未安装，请先安装或更改站点设置` };
           chosen = [...chosen.filter((entry) => entry.id !== "php"), php];
         }
+        if (site?.runtime.application) {
+          const app = applicationRuntime(site.runtime.kind);
+          if (app && !required[app.id]) {
+            required[app.id] = site.runtime.application.version;
+            sources[app.id] = "站点应用版本";
+          }
+        }
         for (const [id, version] of Object.entries(required)) {
           const selected = entries.find((entry) => entry.id === id && sameVersion(entry.version, version));
           if (!selected) throw { code: "TERMINAL_RUNTIME_UNAVAILABLE", message: `项目指定的 ${id} ${version} 尚未安装，请在项目版本中改选或取消固定` };
@@ -1880,7 +1890,7 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
         ...Array.from(sites.values()).filter((site) =>
           (p.id === "php" && site.runtime.kind === "php" && sameVersion(site.runtime.phpVersion, p.version))
           || (applicationRuntime(site.runtime.kind)?.id === p.id && sameVersion(site.runtime.application?.version, p.version))
-          || (p.category === "runtime" && mockProjectReferences(site, p.id, p.version))
+          || ((p.category === "runtime" || p.id === "npm" || p.id === "pnpm") && mockProjectReferences(site, p.id, p.version))
           || ((site.runtime.webServer ?? "nginx") === p.id && !hasAlternative)
           || (p.id === "mysql" && site.db?.enabled
             && (site.db.version != null ? sameVersion(site.db.version, p.version) : !hasAlternative))

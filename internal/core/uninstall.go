@@ -111,7 +111,7 @@ func (c *Core) uninstallPreview(ctx context.Context, key string) (uninstallPrevi
 			}
 			used = used || id == "mysql" && binding.Enabled && (binding.Version == "" && !alternative || binding.Version != "" && canonicalVersion(binding.Version) == canonicalVersion(version))
 		}
-		if target.Category == "runtime" && rt.Kind != "redirect" {
+		if projectRuntimePackage(target) && rt.Kind != "redirect" {
 			p, err := c.openProject(ctx, row["id"].(string), false)
 			if err != nil {
 				return out, target, &AppError{Code: "PROJECT_RUNTIME_UNREADABLE", Message: "无法检查站点「" + row["name"].(string) + "」的项目版本", Detail: publicError(err).Message}
@@ -129,6 +129,9 @@ func (c *Core) uninstallPreview(ctx context.Context, key string) (uninstallPrevi
 			if fixed, ok := versions[id]; ok {
 				used = used || canonicalVersion(fixed) == canonicalVersion(version)
 			} else if id == "node" || id == "python" {
+				if id == "node" && !alternative && (versions["npm"] != "" || versions["pnpm"] != "") {
+					used = true
+				}
 				detections, err := c.runtimeDetections(ctx, files, packages)
 				if err != nil {
 					return out, target, err

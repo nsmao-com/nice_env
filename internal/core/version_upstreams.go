@@ -19,6 +19,8 @@ type upstreamObject map[string]any
 
 const rustupLatestURL = "https://static.rust-lang.org/rustup/dist/x86_64-pc-windows-msvc/rustup-init.exe"
 
+const pythonNuGetBase = "https://api.nuget.org/v3-flatcontainer/python/"
+
 func rustupArchiveURL(version string) string {
 	return "https://static.rust-lang.org/rustup/archive/" + version + "/x86_64-pc-windows-msvc/rustup-init.exe"
 }
@@ -495,23 +497,19 @@ func fetchOtherVersions(ctx context.Context, template map[string]any, source ver
 			item.Note = "rustup installer"
 		}
 	case "python":
-		data, err := upstreamGet(ctx, "https://www.python.org/ftp/python/")
-		if err != nil {
+		var index struct {
+			Versions []string `json:"versions"`
+		}
+		if err := upstreamJSON(ctx, pythonNuGetBase+"index.json", &index); err != nil {
 			return nil, err
 		}
-		for _, match := range regexp.MustCompile(`>(3\.\d+\.\d+)/<`).FindAllStringSubmatch(string(data), -1) {
-			v := match[1]
-			add(v, "https://www.python.org/ftp/python/"+v+"/python-"+v+"-embed-amd64.zip")
+		for _, v := range index.Versions {
+			if parts, ok := numericRuntimeVersion(v, false); !ok || len(parts) != 3 || parts[0] != 3 {
+				continue
+			}
+			item := add(v, pythonNuGetBase+v+"/python."+v+".nupkg")
+			item.Kind, item.Entry = "archive", "tools/python.exe"
 		}
-		out, err = normalizeVersions(out, source)
-		if err != nil {
-			return nil, err
-		}
-		out = parallelValues(ctx, out, 6, func(item remoteVersion) bool {
-			index := strings.LastIndexByte(item.URL, '/')
-			data, err := upstreamGet(ctx, item.URL[:index+1])
-			return err == nil && strings.Contains(string(data), "\""+item.URL[index+1:]+"\"")
-		})
 	default:
 		return nil, &AppError{Code: "UNKNOWN_VERSION_SOURCE", Message: "未知版本源类型：" + source.Kind}
 	}

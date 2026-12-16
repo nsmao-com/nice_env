@@ -30,14 +30,15 @@ type projectOption struct {
 	Versions []string `json:"versions"`
 }
 type projectVersionsView struct {
-	Path        Path               `json:"path"`
-	Exists      bool               `json:"exists"`
-	Revision    string             `json:"revision"`
-	Versions    map[string]string  `json:"versions"`
-	Options     []projectOption    `json:"options"`
-	SharedSites []string           `json:"sharedSites"`
-	Detected    []projectDetection `json:"detected"`
-	PHPVersion  *string            `json:"phpVersion"`
+	Path         Path               `json:"path"`
+	Exists       bool               `json:"exists"`
+	Revision     string             `json:"revision"`
+	Versions     map[string]string  `json:"versions"`
+	Options      []projectOption    `json:"options"`
+	SharedSites  []string           `json:"sharedSites"`
+	Detected     []projectDetection `json:"detected"`
+	PHPVersion   *string            `json:"phpVersion"`
+	SiteVersions map[string]string  `json:"siteVersions,omitempty"`
 }
 type projectVersionFile struct {
 	Content []byte `json:"content"`
@@ -61,6 +62,11 @@ func runtimeLabel(p Package) string {
 	}
 	return p.ID
 }
+
+func projectRuntimePackage(p Package) bool {
+	return p.Category == "runtime" || p.ID == "npm" || p.ID == "pnpm"
+}
+
 func runtimeCLI(p Package) (string, error) {
 	entry := strings.ReplaceAll(p.Entry, "\\", "/")
 	if entry == "" {
@@ -416,7 +422,7 @@ func (c *Core) runtimeProjectView(ctx context.Context, p *envProject, content []
 	v := projectVersionsView{Path: Path(filepath.Join(p.root.Name(), ".niceenv.json")), Exists: exists, Versions: versions, Options: []projectOption{}, SharedSites: []string{}, Detected: detected}
 	options := map[string]*projectOption{}
 	for _, pkg := range packages {
-		if pkg.Category != "runtime" {
+		if !projectRuntimePackage(pkg) {
 			continue
 		}
 		if _, err := runtimeCLI(pkg); err != nil {
@@ -468,15 +474,15 @@ func (c *Core) runtimeProjectView(ctx context.Context, p *envProject, content []
 		return v, err
 	}
 	sort.Strings(v.SharedSites)
-	var config struct {
-		Kind       string  `json:"kind"`
-		PHPVersion *string `json:"phpVersion"`
-	}
+	var config siteRuntime
 	if json.Unmarshal([]byte(p.runtime), &config) != nil {
 		return v, invalid("站点运行时配置无效")
 	}
 	if config.Kind == "php" {
 		v.PHPVersion = config.PHPVersion
+	}
+	if id := applicationRuntimeID(config.Kind); id != "" && config.Application != nil {
+		v.SiteVersions = map[string]string{id: config.Application.Version}
 	}
 	payload, _ := json.Marshal([]any{p.id, p.siteRoot, p.root.Name(), p.runtime, content, exists, files, detected, v.Options})
 	digest := sha256.Sum256(payload)
@@ -516,7 +522,7 @@ func validateRuntimeVersions(versions map[string]string, packages []Package) err
 		}
 		found := false
 		for _, p := range packages {
-			if p.ID == id && p.Category == "runtime" && canonicalVersion(p.Version) == canonicalVersion(version) {
+			if p.ID == id && projectRuntimePackage(p) && canonicalVersion(p.Version) == canonicalVersion(version) {
 				if _, err := runtimeDirectory(p); err != nil {
 					return &AppError{Code: "TERMINAL_RUNTIME_UNAVAILABLE", Message: id + " " + version + " 的命令行入口不可用", Detail: publicError(err).Message}
 				}
@@ -590,6 +596,33 @@ func (c *Core) projectRuntimeCommand(ctx context.Context, data json.RawMessage, 
 	}
 	if err = validateRuntimeVersions(effective, packages); err != nil {
 		return nil, err
+	}
+	if effective["npm"] != "" || effective["pnpm"] != "" {
+		if effective["node"] == "" && view.SiteVersions["node"] != "" {
+			effective["node"] = view.SiteVersions["node"]
+		}
+		selection, err := c.pathSelection(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for id, version := range effective {
+			selection.Versions[id] = version
+		}
+		chosen, err := c.pathChosen(ctx, selection, packages)
+		if err != nil {
+			return nil, err
+		}
+		for _, id := range []string{"npm", "pnpm"} {
+			if effective[id] == "" {
+				delete(chosen, id)
+			}
+		}
+		if err = validateJSCLI(chosen); err != nil {
+			return nil, err
+		}
+		if _, err := runtimeDirectory(chosen["node"]); err != nil {
+			return nil, err
+		}
 	}
 	doc, _, err := projectDocument(content, exists)
 	if err != nil {

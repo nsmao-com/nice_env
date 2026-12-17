@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -12,6 +13,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 	"unicode/utf8"
 )
@@ -323,25 +325,59 @@ func redisPOSIX(program string) bool {
 	}
 	return false
 }
-func (c *Core) prepareRedis(ctx context.Context, e *serviceEntry, r *resolvedService) error {
+
+// Native Windows Redis 5 reads config operands using the local code page.
+// Keep the managed directory in the Unicode process cwd instead of redis.conf.
+func nativeRedisRelativeDir(r *resolvedService) bool {
+	return runtime.GOOS == "windows" && len(r.data) != utf8.RuneCountInString(r.data) && !redisPOSIX(r.program)
+}
+
+// Changing cwd would change the meaning of a custom dir or relative include.
+// Only adapt a managed data directory, leaving other configurations untouched.
+func managedRedisConfig(text, data string) (string, bool) {
+	lines := strings.Split(text, "\n")
+	directive := `dir "` + filepath.ToSlash(DisplayPath(data)) + `"`
+	for i, line := range lines {
+		line = strings.TrimSpace(line)
+		fields := strings.Fields(line)
+		if len(fields) == 0 || strings.HasPrefix(line, "#") {
+			continue
+		}
+		switch strings.ToLower(fields[0]) {
+		case "include":
+			return text, false
+		case "dir":
+			switch line {
+			case directive:
+				lines[i] = `dir "."`
+			case `dir "."`, "dir .":
+			default:
+				return text, false
+			}
+		}
+	}
+	return strings.Join(lines, "\n"), true
+}
+
+func (c *Core) prepareRedis(ctx context.Context, e *serviceEntry, r *resolvedService) (string, error) {
 	if runtime.GOOS == "darwin" && e.pkg.RedisOpenSSL != nil && e.pkg.Install != nil {
 		if err := validateRedisBundle(e.pkg.Install.InstallPath); err != nil {
-			return err
+			return "", err
 		}
 	}
 	path := filepath.Join(r.etc, "redis.conf")
-	_, err := readConfigText(path)
+	text, err := readConfigText(path)
 	if os.IsNotExist(err) {
-		text, err := defaultRedisConfig(r)
+		text, err = defaultRedisConfig(r)
 		if err != nil {
-			return err
+			return "", err
 		}
 		target := configTarget{spec: configSpecs[6], key: "redis-conf@" + e.pkg.Version, path: path, program: r.program, version: e.pkg.Version}
 		if err = c.writeConfigExpected(ctx, target, text, nil, true); err != nil {
-			return err
+			return "", err
 		}
 	} else if err != nil {
-		return err
+		return "", err
 	}
 	// CLI operands are passed separately and override includes without rewriting
 	// passwords or user configuration text. Persistent data remains shared as in v1.
@@ -357,14 +393,42 @@ func (c *Core) prepareRedis(ctx context.Context, e *serviceEntry, r *resolvedSer
 		}
 		return value
 	}
-	config := pathArg(path)
+	config, data := pathArg(path), pathArg(r.data)
+	var temporary string
+	var adapted string
+	var managed bool
+	if nativeRedisRelativeDir(r) {
+		adapted, managed = managedRedisConfig(text, r.data)
+	}
+	if managed {
+		// Older generated configs contain an absolute UTF-8 dir. Redis reads
+		// that line before --dir. Adapt only that directive in a private copy.
+		if adapted != text {
+			name, err := newID("redis-live")
+			if err != nil {
+				return "", err
+			}
+			temporary = filepath.Join(r.etc, "."+name+".conf")
+			path = temporary
+		}
+		config, err = filepath.Rel(r.data, path)
+		if err != nil {
+			return "", err
+		}
+		if temporary != "" {
+			if err := writePrivateAtomic(temporary, []byte(adapted)); err != nil {
+				return "", err
+			}
+		}
+		r.cwd, data = r.data, "."
+	}
 	major, _ := strconv.Atoi(strings.Split(canonicalVersion(e.pkg.Version), ".")[0])
 	if posix && major >= 7 && strings.ContainsAny(config, "*?[") {
 		config = strings.NewReplacer("\\", "\\\\", "*", "\\*", "?", "\\?", "[", "\\[").Replace(config)
 	}
-	r.args = []string{config, "--port", strconv.Itoa(r.port), "--dir", pathArg(r.data), "--daemonize", "no", "--logfile", ""}
+	r.args = []string{config, "--port", strconv.Itoa(r.port), "--dir", data, "--daemonize", "no", "--logfile", ""}
 	r.stopArgs = nil
-	return nil
+	return temporary, nil
 }
 func (c *Core) shutdownRedis(ctx context.Context, e *serviceEntry) error {
 	client, err := c.redisConnect(ctx, e, nil)
@@ -374,6 +438,12 @@ func (c *Core) shutdownRedis(ctx context.Context, e *serviceEntry) error {
 	defer client.close()
 	_, err = client.command("SHUTDOWN", "SAVE")
 	if err == io.EOF || err == io.ErrUnexpectedEOF {
+		return nil
+	}
+	// Windows Redis can reset the socket instead of sending EOF on shutdown.
+	// stopOwned still waits for the owned process to exit before reporting success.
+	var op *net.OpError
+	if runtime.GOOS == "windows" && errors.As(err, &op) && op.Op == "read" && errors.Is(err, syscall.Errno(10054)) {
 		return nil
 	}
 	return err

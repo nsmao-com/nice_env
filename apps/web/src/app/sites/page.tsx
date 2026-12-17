@@ -153,10 +153,6 @@ export default function SitesPage() {
             <Button variant="secondary" onClick={() => setScanOpen(true)}>
               <FolderSearch className="h-3.5 w-3.5" /> {t("scanner.scan")}
             </Button>
-            {/* 批量启停：站点多了以后一个个点开关很费事 */}
-            <SiteBulkActions sites={visibleSites} />
-            {/* 批量打开 / 复制全部地址：起一套站点后逐个点开太磨人 */}
-            <BatchUrlActions sites={visibleSites} />
             <Button variant="secondary" onClick={() => setWizardOpen(true, "redirect")}>{t("redirect.title")}</Button>
             <Button onClick={() => setWizardOpen(true)}>
               <Plus className="h-3.5 w-3.5" /> {t("sites.create")}
@@ -165,8 +161,8 @@ export default function SitesPage() {
         }
       />
 
-      <div className="mb-5 flex flex-wrap items-center gap-2.5 sm:gap-3">
-        <div className="relative min-w-0 basis-full sm:min-w-[180px] sm:flex-1 sm:basis-auto sm:max-w-sm">
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <div className="relative min-w-0 basis-full sm:min-w-[180px] sm:flex-1 sm:basis-auto">
           <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-faint" />
           <Input aria-label={t("sites.search")} placeholder={t("sites.search")} value={query} onChange={(event) => setQuery(event.target.value)} className="pl-9" />
         </div>
@@ -204,10 +200,11 @@ export default function SitesPage() {
             {siteGroups.map((group) => <SelectItem key={group.id} value={group.id}>{group.name}</SelectItem>)}
           </SelectContent>
         </Select>
-        <Button variant="ghost" size="sm" className="shrink-0" aria-label={t("sites.manageGroups")} title={t("sites.manageGroups")} onClick={() => setGroupsOpen(true)}>
-          <FolderKanban className="h-3.5 w-3.5" />
-          <span className="hidden md:inline">{t("sites.manageGroups")}</span>
+        <Button variant="ghost" size="icon" className="shrink-0" aria-label={t("sites.manageGroups")} title={t("sites.manageGroups")} onClick={() => setGroupsOpen(true)}>
+          <FolderKanban className="h-4 w-4" />
         </Button>
+      </div>
+      <div className="mb-4 flex flex-wrap items-center gap-2">
         <Select value={sortBy} onValueChange={(value) => setSortBy(value as SiteSort)}>
           <SelectTrigger className="w-full sm:w-[140px]" aria-label={t("sites.sortBy")}><SelectValue /></SelectTrigger>
           <SelectContent>
@@ -222,6 +219,11 @@ export default function SitesPage() {
           {hasFilters && <Button variant="ghost" size="sm" className="shrink-0" onClick={resetFilters}>
             <X className="h-3.5 w-3.5" /> {t("sites.clearFilters")}
           </Button>}
+        </div>
+        {/* 批量操作只作用于当前筛选出的站点，与结果计数放在同一行。 */}
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <SiteBulkActions sites={visibleSites} />
+          <BatchUrlActions sites={visibleSites} />
         </div>
       </div>
       {error && (
@@ -248,7 +250,7 @@ export default function SitesPage() {
         <EmptyState icon={favoriteFilter === "favorites" ? Star : Search} title={favoriteFilter === "favorites" ? t("sites.noFavorites") : t("sites.noMatches")} hint={favoriteFilter === "favorites" ? t("sites.noFavoritesHint") : t("sites.noMatchesHint")}
           action={<Button variant="secondary" onClick={resetFilters}>{t("sites.clearFilters")}</Button>} />
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="workspace-grid">
           <AnimatePresence>
             {visibleSites
               .map((site) => (
@@ -297,8 +299,8 @@ function SiteCard({ site, groups, groupId, groupBusy, favorite, favoriteBusy, on
   };
 
   return (
-    <motion.div layout initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.96 }}>
-      <Card className="group flex flex-col gap-3 p-4 transition-all hover:border-border-strong">
+    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.96 }}>
+      <Card className="group flex h-full min-w-0 flex-col gap-3 p-4 transition-shadow hover:shadow-[var(--shadow-raised)]">
         <div className="flex flex-col gap-2">
           <div className="flex min-w-0 items-center gap-2">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-fill">
@@ -393,7 +395,7 @@ function SiteCard({ site, groups, groupId, groupBusy, favorite, favoriteBusy, on
         </div>
 
         <div className="mt-auto flex items-center justify-between gap-3 border-t border-dashed border-separator pt-3">
-          <code className="min-w-0 truncate rounded bg-card-2/70 px-2 py-1 font-mono text-[11px] text-secondary">
+          <code title={url || undefined} className="min-w-0 truncate rounded bg-card-2/70 px-2 py-1 font-mono text-[11px] text-secondary">
             {url ? url.replace(/^https?:\/\//, "") : t("sites.addressPending")}
           </code>
           <Button variant={running ? "secondary" : "default"} className="shrink-0" size="sm" disabled={pending} onClick={toggle}>

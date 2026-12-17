@@ -79,6 +79,43 @@ func (r *resolvedService) expandArgs(args []string) ([]string, error) {
 	return result, nil
 }
 
+// Tools may have a script or other regular file as entry. Managed services
+// additionally need an executable for both startup and native config checks.
+func checkPackageEntry(root, program, id, version string, service bool) error {
+	if program == "" || !filepath.IsAbs(root) {
+		return missingPackageEntry(id, version)
+	}
+	info, err := os.Stat(program)
+	if os.IsNotExist(err) {
+		return &AppError{Code: "ENTRY_MISSING", Message: id + " " + version + " 缺少入口文件 " + filepath.Base(program), Detail: DisplayPath(program), Hint: "请检查安装目录，或重新安装该版本。"}
+	}
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() || info.Size() == 0 {
+		return &AppError{Code: "ENTRY_INVALID", Message: id + " " + version + " 入口为空或不是普通文件", Detail: DisplayPath(program)}
+	}
+	if service && runtime.GOOS != "windows" && info.Mode().Perm()&0111 == 0 {
+		return &AppError{Code: "ENTRY_NOT_EXECUTABLE", Message: "服务入口没有执行权限", Detail: DisplayPath(program)}
+	}
+	resolved, err := filepath.EvalSymlinks(program)
+	if err != nil {
+		return err
+	}
+	resolvedRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return err
+	}
+	rel, err := filepath.Rel(resolvedRoot, resolved)
+	if err != nil || !filepath.IsLocal(rel) {
+		return invalid(id + " " + version + " 入口重定向到安装目录之外")
+	}
+	if service && runtime.GOOS == "windows" && !windowsServiceProgram(program) {
+		return invalid("Windows 服务入口须为 exe、bat 或 cmd")
+	}
+	return nil
+}
+
 func (c *Core) resolveService(ctx context.Context, e *serviceEntry) (*resolvedService, error) {
 	if e.application != nil {
 		return c.resolveSiteApplication(ctx, e)
@@ -96,38 +133,11 @@ func (c *Core) resolveService(ctx context.Context, e *serviceEntry) (*resolvedSe
 	if !filepath.IsAbs(root) {
 		return nil, invalid("安装目录必须是绝对路径")
 	}
-	program, err := relativePath(root, p.Entry)
-	if err != nil {
+	program := packagePath(root, p.Entry)
+	if err := checkPackageEntry(root, program, p.ID, p.Version, true); err != nil {
 		return nil, err
 	}
-	info, err := os.Stat(program)
-	if os.IsNotExist(err) {
-		return nil, &AppError{Code: "ENTRY_MISSING", Message: p.ID + " " + p.Version + " 缺少服务入口 " + filepath.Base(program), Detail: DisplayPath(program), Hint: "请检查安装目录，或重新安装该版本。"}
-	}
-	if err != nil {
-		return nil, err
-	}
-	if !info.Mode().IsRegular() || info.Size() == 0 {
-		return nil, &AppError{Code: "ENTRY_INVALID", Message: "服务入口为空或不是普通文件", Detail: DisplayPath(program)}
-	}
-	if runtime.GOOS != "windows" && info.Mode().Perm()&0111 == 0 {
-		return nil, &AppError{Code: "ENTRY_NOT_EXECUTABLE", Message: "服务入口没有执行权限", Detail: DisplayPath(program)}
-	}
-	resolved, err := filepath.EvalSymlinks(program)
-	if err != nil {
-		return nil, err
-	}
-	resolvedRoot, err := filepath.EvalSymlinks(root)
-	if err != nil {
-		return nil, err
-	}
-	rel, err := filepath.Rel(resolvedRoot, resolved)
-	if err != nil || !filepath.IsLocal(rel) {
-		return nil, invalid("服务入口重定向到安装目录之外")
-	}
-	if runtime.GOOS == "windows" && !windowsServiceProgram(program) {
-		return nil, invalid("Windows 服务入口须为 exe、bat 或 cmd")
-	}
+	var err error
 	r := &resolvedService{program: program, cwd: filepath.Dir(program), etc: filepath.Join(c.Home, "etc", p.ID, p.Version), log: string(e.status.LogFile), port: e.status.Port, env: map[string]string{}}
 	if p.ID == "sftpgo" {
 		if bound, found, err := c.Store.setting(ctx, "sftpgoConfigDir"); err != nil {

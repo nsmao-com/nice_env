@@ -76,7 +76,7 @@ export default function DashboardPage() {
     if (manualRefreshing) return;
     setManualRefreshing(true);
     try {
-      await Promise.all([servicesQuery.refetch(), sitesQuery.refetch(), stacksQuery.refetch()]);
+      await Promise.all([servicesQuery.refetch({ throwOnError: true }), sitesQuery.refetch({ throwOnError: true }), stacksQuery.refetch({ throwOnError: true })]);
     } catch (error) {
       toastError(error, t("dash.refreshFailed"));
     } finally {
@@ -140,12 +140,12 @@ export default function DashboardPage() {
               </Button>
             ) : null}
             {stacks.length > 0 && <Select value={selectedStack?.id} onValueChange={setQuickStackId} disabled={stackBusy}><SelectTrigger className="w-44" aria-label={t("stack.title")}><SelectValue /></SelectTrigger><SelectContent>{stacks.map((stack) => <SelectItem key={stack.id} value={stack.id}>{stack.name}</SelectItem>)}</SelectContent></Select>}
-            <Button onClick={startStack} disabled={stackBusy || !dashboardReady} title={t("dash.quickStartHint")}>
+            <Button className="max-w-full" onClick={startStack} disabled={stackBusy || !dashboardReady} title={t("dash.quickStartHint")}>
               <Rocket className="h-3.5 w-3.5" />{" "}
-              {selectedStack ? `${t("dash.startStack")}「${selectedStack.name}」` : t("dash.quickStart")}
+              <span className="truncate">{selectedStack ? `${t("dash.startStack")}「${selectedStack.name}」` : t("dash.quickStart")}</span>
             </Button>
-            <Button variant="ghost" size="sm" asChild title={t("stack.title")}>
-              <Link to="/stacks">
+            <Button variant="ghost" size="icon" asChild title={t("stack.title")}>
+              <Link to="/stacks" aria-label={t("stack.title")}>
                 <Layers className="h-3.5 w-3.5" />
               </Link>
             </Button>
@@ -195,65 +195,9 @@ export default function DashboardPage() {
             <SectionHeader
               title={t("dash.health")}
               hint={`${runningCount}/${services.length} ${t("dash.runningCount")}`}
-              className="flex-col items-start sm:flex-row sm:items-center [&>div]:min-w-0 [&>div]:max-w-full"
+              className="flex-wrap gap-2"
               actions={
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="relative min-w-[11rem] flex-1 sm:flex-none">
-                    <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-faint" />
-                    <input
-                      value={serviceQuery}
-                      onChange={(event) => setServiceQuery(event.target.value)}
-                      placeholder={t("dash.serviceSearch")}
-                      aria-label={t("dash.serviceSearch")}
-                      className="h-8 w-full rounded-lg border border-border bg-card pl-8 pr-3 text-[12px] outline-none placeholder:text-faint focus:border-primary sm:w-48"
-                    />
-                  </div>
-                  <Select value={serviceFilter} onValueChange={(value) => setServiceFilter(value as DashboardServiceFilter)}>
-                    <SelectTrigger className="h-8 w-[7.5rem] text-xs" aria-label={t("dash.serviceFilter")}><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">{t("dash.serviceFilterAll")}</SelectItem>
-                      <SelectItem value="running">{t("state.running")}</SelectItem>
-                      <SelectItem value="stopped">{t("state.stopped")}</SelectItem>
-                      <SelectItem value="error">{t("state.error")}</SelectItem>
-                      <SelectItem value="autoStart">{t("dash.serviceAutoStart")}</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  {serviceCategories.length > 1 && <Select value={serviceCategory} onValueChange={setServiceCategory}>
-                    <SelectTrigger className="h-8 w-[7.5rem] text-xs" aria-label={t("dash.serviceCategory")}><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">{t("dash.serviceCategoryAll")}</SelectItem>
-                      {serviceCategories.map((category) => <SelectItem key={category} value={category}>{t(`packages.cat.${category}` as never)}</SelectItem>)}
-                    </SelectContent>
-                  </Select>}
-                  {serviceFiltersActive && <Button variant="ghost" size="sm" onClick={resetServiceFilters}>{t("packages.resetFilters")}</Button>}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => void refreshDashboard()}
-                    disabled={manualRefreshing || stackBusy}
-                    title={t("dash.refreshHint")}
-                    aria-label={t("dash.refresh")}
-                  >
-                    <RefreshCw className={cn("h-3.5 w-3.5", manualRefreshing && "animate-spin")} />
-                    <span className="hidden sm:inline">{t("dash.refresh")}</span>
-                  </Button>
-                  {/* 卡片 / 列表切换（Apple 分段控件） */}
-                  <Tabs
-                    value={view}
-                    onValueChange={(v) => setView(v as "card" | "list")}
-                  >
-                    <TabsList>
-                      <TabsTrigger value="card" title={t("view.card")}>
-                        <LayoutGrid className="h-3.5 w-3.5" />
-                        <span className="hidden sm:inline">{t("view.card")}</span>
-                      </TabsTrigger>
-                      <TabsTrigger value="list" title={t("view.list")}>
-                        <ListIcon className="h-3.5 w-3.5" />
-                        <span className="hidden sm:inline">{t("view.list")}</span>
-                      </TabsTrigger>
-                    </TabsList>
-                  </Tabs>
-                  {/* 批量操作：不用为一次性的一批服务专门存一个栈 */}
                   <BulkActions services={services} />
                   <Button variant="ghost" size="sm" asChild>
                     <Link to="/packages">
@@ -263,6 +207,63 @@ export default function DashboardPage() {
                 </div>
               }
             />
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative min-w-[11rem] flex-1">
+                <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-faint" />
+                <input
+                  value={serviceQuery}
+                  onChange={(event) => setServiceQuery(event.target.value)}
+                  placeholder={t("dash.serviceSearch")}
+                  aria-label={t("dash.serviceSearch")}
+                  className="h-8 w-full rounded-lg border border-border bg-card pl-8 pr-3 text-[12px] outline-none placeholder:text-faint focus:border-primary"
+                />
+              </div>
+              <Select value={serviceFilter} onValueChange={(value) => setServiceFilter(value as DashboardServiceFilter)}>
+                <SelectTrigger className="h-8 w-[7.5rem] text-xs" aria-label={t("dash.serviceFilter")}><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">{t("dash.serviceFilterAll")}</SelectItem>
+                  <SelectItem value="running">{t("state.running")}</SelectItem>
+                  <SelectItem value="stopped">{t("state.stopped")}</SelectItem>
+                  <SelectItem value="error">{t("state.error")}</SelectItem>
+                  <SelectItem value="autoStart">{t("dash.serviceAutoStart")}</SelectItem>
+                </SelectContent>
+              </Select>
+              {serviceCategories.length > 1 && <Select value={serviceCategory} onValueChange={setServiceCategory}>
+                <SelectTrigger className="h-8 w-[7.5rem] text-xs" aria-label={t("dash.serviceCategory")}><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">{t("dash.serviceCategoryAll")}</SelectItem>
+                  {serviceCategories.map((category) => <SelectItem key={category} value={category}>{t(`packages.cat.${category}` as never)}</SelectItem>)}
+                </SelectContent>
+              </Select>}
+              {serviceFiltersActive && <Button variant="ghost" size="sm" onClick={resetServiceFilters}>{t("packages.resetFilters")}</Button>}
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => void refreshDashboard()}
+                disabled={manualRefreshing || stackBusy}
+                title={t("dash.refreshHint")}
+                aria-label={t("dash.refresh")}
+              >
+                <RefreshCw className={cn("h-3.5 w-3.5", manualRefreshing && "animate-spin")} />
+                <span className="hidden sm:inline">{t("dash.refresh")}</span>
+              </Button>
+              {/* 卡片 / 列表切换（Apple 分段控件） */}
+              <Tabs
+                value={view}
+                onValueChange={(v) => setView(v as "card" | "list")}
+              >
+                <TabsList>
+                  <TabsTrigger value="card" title={t("view.card")}>
+                    <LayoutGrid className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">{t("view.card")}</span>
+                  </TabsTrigger>
+                  <TabsTrigger value="list" title={t("view.list")}>
+                    <ListIcon className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">{t("view.list")}</span>
+                  </TabsTrigger>
+                </TabsList>
+              </Tabs>
+            </div>
             {services.length === 0 ? (
               <EmptyState
                 icon={Rocket}
@@ -281,16 +282,16 @@ export default function DashboardPage() {
                 action={<Button variant="secondary" onClick={resetServiceFilters}>{t("packages.resetFilters")}</Button>}
               /> : <SortableCollection items={visibleServices} allIds={services.map((service) => service.id)} scope="services" grid={view === "card"}
                 label={(s) => `${s.label}${s.version ? ` ${s.version}` : ""}`}
-                className={view === "card" ? "grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3" : "flex flex-col gap-1.5"}>
+                className={view === "card" ? "workspace-grid" : "flex flex-col gap-1.5"}>
                 {(service, handle, preview) => view === "card"
                   ? <ServiceCard service={service} dragHandle={handle} dragPreview={preview} />
                   : <ServiceRow service={service} dragHandle={handle} dragPreview={preview} />}
               </SortableCollection>}
           </section>
 
-          <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+          <div className="workspace-split">
             {/* 最近站点 */}
-            <section className="flex flex-col gap-3 xl:col-span-2">
+            <section className="flex min-w-0 flex-col gap-3">
               <SectionHeader
                 title={t("dash.recentSites")}
                 actions={
@@ -313,19 +314,19 @@ export default function DashboardPage() {
                   }
                 />
               ) : (
-                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                <div className="workspace-grid">
                   <AnimatePresence>
                     {recentSites.map((site) => {
                       const url = siteUrl(site);
                       return (
-                        <motion.div key={site.id} layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.97 }}>
-                          <Card className="group p-4 transition-colors hover:border-border-strong">
+                        <motion.div key={site.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.97 }}>
+                          <Card className="h-full p-4">
                             <div className="flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-2">
+                              <div className="flex min-w-0 items-center gap-2">
                                 <StatusLight state={site.status === "unconfigured" ? "unknown" : site.status} size={7} />
-                                <span className="text-[13.5px] font-medium">{site.name}</span>
+                                <span className="truncate text-[13.5px] font-medium" title={site.name}>{site.name}</span>
                               </div>
-                              <div className="flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                              <div className="flex shrink-0 items-center gap-0.5">
                                 <CopyButton text={url} resolveText={() => api.siteAccessUrl(site.id)} />
                                 <Button variant="ghost" size="icon-sm" className="text-faint hover:text-foreground" title={t("dashboard.openBrowser")} onClick={() => api.openSite(site.id).catch(toastError)}>
                                   <ExternalLink className="h-3.5 w-3.5" />
@@ -347,7 +348,7 @@ export default function DashboardPage() {
                               >
                                 {url || t("sites.addressPending")}
                               </a>
-                              <span className="shrink-0 text-[10.5px] text-faint">
+                              <span className="max-w-[48%] truncate text-[10.5px] text-muted" title={site.runtime.proxyTarget ?? undefined}>
                                 {site.runtime.kind === "php"
                                   ? `PHP ${site.runtime.phpVersion}`
                                   : site.runtime.kind === "reverse-proxy"

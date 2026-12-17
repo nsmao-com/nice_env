@@ -48,10 +48,10 @@ export function ServiceCard({ service, dragHandle, dragPreview = false }: { serv
   // 不用 layout 动画：服务状态每 2s 轮询一次，每张卡片每次都会重渲染，
   // layout 会在每次渲染时测量 DOM（强制回流），卡片一多就明显掉帧
   return (
-    <motion.div initial={dragPreview ? false : { opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.98 }}>
+    <motion.div className="h-full" initial={dragPreview ? false : { opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.98 }}>
       <Card
         className={cn(
-          "group flex flex-col gap-3 p-4 transition-[box-shadow,border-color,transform] duration-200 hover:-translate-y-0.5 hover:border-border-strong hover:shadow-[var(--shadow-raised)]",
+          "group flex h-full min-w-0 flex-col gap-3 p-4 transition-shadow hover:shadow-[var(--shadow-raised)]",
           running && "breath border-running/25",
           error && "pulse-error border-error/30"
         )}
@@ -73,10 +73,10 @@ export function ServiceCard({ service, dragHandle, dragPreview = false }: { serv
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <span className="truncate text-[13.5px] font-semibold tracking-tight">{service.label}</span>
+                <span className="truncate text-[13.5px] font-semibold tracking-tight" title={service.label}>{service.label}</span>
                 <StatusLight state={service.state} size={6} />
               </div>
-              <span className="text-[11px] text-faint">
+              <span className="block truncate text-[11px] text-muted" title={service.version ?? undefined}>
                 {stateLabel[service.state]}
                 {service.version ? ` · ${service.version}` : ""}
               </span>
@@ -114,7 +114,7 @@ export function ServiceCard({ service, dragHandle, dragPreview = false }: { serv
           </div>
         )}
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5 empty:hidden">
           {service.port != null && (
             <StatChip icon={Server} title={t("svc.port")}>
               :{service.port}
@@ -130,48 +130,7 @@ export function ServiceCard({ service, dragHandle, dragPreview = false }: { serv
               {fmtUptime(service.uptimeSec)}
             </StatChip>
           )}
-          <ServiceConfigButton service={service} disabled={busy || dragPreview} />
-          <ServiceDataDirButton service={service} disabled={busy || dragPreview} />
-          <ServiceAutoStartButton service={service} disabled={busy || dragPreview} />
-          <ServiceWebButton service={service} disabled={busy || dragPreview} />
-          <SftpgoConfigButton service={service} disabled={busy || dragPreview} />
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="ml-auto text-faint hover:text-secondary"
-            title={t("svc.diagnose")}
-            aria-label={t("svc.diagnose")}
-            disabled={dragPreview}
-            onClick={() => setDiagOpen(true)}
-          >
-            <Stethoscope className="h-3.5 w-3.5" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="text-faint hover:text-secondary"
-            title={t("common.restart")}
-            aria-label={t("common.restart")}
-            disabled={actionDisabled || service.missingRequires.length > 0}
-            onClick={restart}
-          >
-            <RotateCw className="h-3.5 w-3.5" />
-          </Button>
-          {service.logFile && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className="text-faint hover:text-secondary"
-              title={t("logs.title")}
-              aria-label={t("logs.title")}
-              disabled={dragPreview}
-              onClick={() => navigate(`/logs?service=${encodeURIComponent(service.id)}`)}
-            >
-              <ScrollText className="h-3.5 w-3.5" />
-            </Button>
-          )}
         </div>
-
         {problem && (
           <div role="alert" className="min-w-0 break-words rounded-lg border border-error/25 bg-error-soft px-3 py-2 text-[11.5px] text-error [overflow-wrap:anywhere]">
             {problem.message}
@@ -199,6 +158,50 @@ export function ServiceCard({ service, dragHandle, dragPreview = false }: { serv
             )}
           </div>
         )}
+        <div className="mt-auto flex flex-wrap items-center gap-1 border-t border-separator pt-2">
+          <ServiceConfigButton service={service} disabled={busy || dragPreview} />
+          <ServiceDataDirButton service={service} disabled={busy || dragPreview} />
+          <ServiceAutoStartButton service={service} disabled={busy || dragPreview} />
+          <ServiceWebButton service={service} disabled={busy || dragPreview} />
+          <SftpgoConfigButton service={service} disabled={busy || dragPreview} />
+          <div className="ml-auto flex shrink-0 items-center gap-1">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="text-muted hover:text-foreground"
+              title={t("svc.diagnose")}
+              aria-label={t("svc.diagnose")}
+              disabled={dragPreview}
+              onClick={() => setDiagOpen(true)}
+            >
+              <Stethoscope className="h-3.5 w-3.5" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="text-muted hover:text-foreground"
+              title={t("common.restart")}
+              aria-label={t("common.restart")}
+              disabled={actionDisabled || service.missingRequires.length > 0}
+              onClick={restart}
+            >
+              <RotateCw className="h-3.5 w-3.5" />
+            </Button>
+            {service.logFile && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="text-muted hover:text-foreground"
+                title={t("logs.title")}
+                aria-label={t("logs.title")}
+                disabled={dragPreview}
+                onClick={() => navigate(`/logs?service=${encodeURIComponent(service.id)}`)}
+              >
+                <ScrollText className="h-3.5 w-3.5" />
+              </Button>
+            )}
+          </div>
+        </div>
       </Card>
       <ServiceDiagnostics service={service} open={diagOpen} onOpenChange={setDiagOpen} />
     </motion.div>

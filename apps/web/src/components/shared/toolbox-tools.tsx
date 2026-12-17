@@ -80,8 +80,13 @@ export function CronTool() {
   const t = useT();
   const english = useUI((state) => state.lang === "en");
   const text = (zh: string, en: string) => english ? en : zh;
-  const platform = useQuery({ queryKey: ["integration-tools"], queryFn: api.getIntegrationTools, staleTime: Infinity, retry: false });
-  const windows = platform.data?.platform === "windows";
+  const platform = useQuery({
+    queryKey: ["integration-tools"], queryFn: api.getIntegrationTools, enabled: isDesktop,
+    staleTime: Infinity, retry: false, select: (tools) => tools.platform,
+  });
+  // The browser demo uses Windows paths and has no desktop integration API.
+  const taskPlatform = isDesktop ? platform.data : "windows";
+  const windows = taskPlatform === "windows";
   const examples = [
     { name: text("网站健康检查", "Website health check"), minutes: 5, command: "curl --fail --silent --show-error --max-time 20 http://localhost/", hint: text("检查本机网站是否正常，非 2xx/3xx 响应会标为失败。", "Check your local site; HTTP errors mark the run as failed.") },
     { name: text("Laravel 调度器", "Laravel scheduler"), minutes: 1, command: `${windows ? 'cd /d "D:\\Projects\\my-app"' : 'cd "/path/to/my-app"'} && php artisan schedule:run`, hint: text("先把项目路径改为 Laravel 根目录，并在环境变量中启用 PHP。", "Set your Laravel project directory and enable PHP in PATH.") },
@@ -212,7 +217,7 @@ export function CronTool() {
         })}
         <form ref={form} onSubmit={save} className="flex flex-col gap-3 rounded-lg border border-dashed border-border p-3">
           <p className="break-words text-xs font-medium">{editing ? `${t("tools.cron.edit")} · ${editing.name}` : t("tools.cron.new")}</p>
-          {!editing && <div className="space-y-2 rounded-lg bg-fill p-3"><p className="text-xs font-medium">{text("从常用示例开始", "Start with an example")}</p><div className="flex flex-wrap gap-2">{examples.map((example) => <Button key={example.name} type="button" size="sm" variant="secondary" disabled={saving || !platform.data} onClick={() => { setName(example.name); setCommand(example.command); setIntervalMin(String(example.minutes)); setPreset(String(example.minutes)); setExampleHint(example.hint); setEnabled(false); setSaveError(null); }}>{example.name}</Button>)}</div><p className="text-[11px] text-muted">{exampleHint || text("示例只填写表单。先修改路径和参数，保存后可手动试运行，再开启定时执行。", "Examples fill the form only. Adjust paths and arguments, save, then run once before enabling the schedule.")}</p>{platform.error && <p className="text-xs text-error">{text("无法读取系统类型，请重试以使用示例。", "Could not detect your platform. Retry to use examples.")}<Button type="button" size="sm" variant="ghost" onClick={() => void platform.refetch()}>{t("install.retry")}</Button></p>}</div>}
+          {!editing && <div className="space-y-2 rounded-lg bg-fill p-3"><p className="text-xs font-medium">{text("从常用示例开始", "Start with an example")}</p><div className="flex flex-wrap gap-2">{examples.map((example) => <Button key={example.name} type="button" size="sm" variant="secondary" disabled={saving || !taskPlatform} onClick={() => { setName(example.name); setCommand(example.command); setIntervalMin(String(example.minutes)); setPreset(String(example.minutes)); setExampleHint(example.hint); setEnabled(false); setSaveError(null); }}>{example.name}</Button>)}</div><p className="text-[11px] text-muted">{exampleHint || text("示例只填写表单。先修改路径和参数，保存后可手动试运行，再开启定时执行。", "Examples fill the form only. Adjust paths and arguments, save, then run once before enabling the schedule.")}</p>{isDesktop && platform.error && <p className="text-xs text-error">{text("无法读取系统类型，请重试以使用示例。", "Could not detect your platform. Retry to use examples.")}<Button type="button" size="sm" variant="ghost" onClick={() => void platform.refetch()}>{t("install.retry")}</Button></p>}</div>}
           <label htmlFor={nameId} className="space-y-1.5 text-xs text-muted">{t("tools.cron.nameLabel")}
             <Input id={nameId} value={name} disabled={saving} maxLength={128} onChange={(e) => setName(e.target.value)} placeholder={t("tools.cron.namePh")} required />
           </label>

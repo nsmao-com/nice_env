@@ -84,14 +84,14 @@ function ShellFrame({ children }: { children: React.ReactNode }) {
       {/* 工作区上方的留白也必须参与原生窗口拖动；侧栏和窗口按钮位于其上方。 */}
       {isDesktop && <div className={cn("absolute inset-x-0 top-0 z-10 select-none", isMac ? "h-[var(--workspace-inset)]" : "h-[var(--caption-height)]", isMac && maximized && "hidden")} data-window-drag-region="deep" aria-hidden="true" />}
       <Sidebar />
-      <div className="nsb-workspace relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card">
+      <div className="nsb-workspace relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <Topbar />
         {desktopRuntime === "wails" && typeof window !== "undefined" && !("__NICEENV_PRODUCTION__" in window && window.__NICEENV_PRODUCTION__ === true) && <p role="status" className="border-b border-border bg-warn-soft px-4 py-2 text-xs text-warn">
           {english ? "Wails development build · Separate data directory." : "Wails 开发版 · 当前使用独立数据目录。"}
         </p>}
         <main className="relative min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto">
           {/* 路由内容由 React Router 管理，页面加载时保留侧栏和窗口控件。 */}
-          <div className="mx-auto h-full min-w-0 w-full max-w-[1240px] px-3 py-4 sm:px-6 sm:py-6">
+          <div className="workspace-body mx-auto h-full min-w-0 w-full max-w-[1240px] px-3 py-4 sm:px-6 sm:py-6">
             <RecoveryAlert />
             <StartupStackAlert />
             {children}
@@ -110,8 +110,8 @@ function ShellFrame({ children }: { children: React.ReactNode }) {
       />}</React.Suspense>
       <React.Suspense fallback={null}><Onboarding /></React.Suspense>
       <UpdateWatcher />
-      <Button className="fixed bottom-5 right-5 z-40 h-11 gap-2 rounded-full px-4 shadow-lg" onClick={() => { setAssistantLoaded(true); setAssistantOpen(true); }} aria-label={english ? "Open AI assistant" : "打开 AI 环境助手"}>
-        <Bot className="h-4 w-4" /><span className="text-xs">{english ? "AI Assistant" : "AI 助手"}</span>
+      <Button className="assistant-launcher fixed bottom-5 right-5 z-40 rounded-full shadow-lg" size="icon" title={english ? "AI Assistant" : "AI 助手"} aria-expanded={assistantOpen} onClick={() => { setAssistantLoaded(true); setAssistantOpen(!assistantOpen); }} aria-label={english ? "Open AI assistant" : "打开 AI 环境助手"}>
+        <Bot className="h-5 w-5" />
       </Button>
       {assistantLoaded && <React.Suspense fallback={null}><AssistantPanel open={assistantOpen} onOpenChange={setAssistantOpen} /></React.Suspense>}
       <WindowControls />

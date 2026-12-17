@@ -50,9 +50,9 @@
 
   /* ---- 文字（Label 体系）---- */
   --foreground: #000000; /* label */
-  --secondary: rgba(60, 60, 67, 0.6); /* secondaryLabel */
-  --muted: rgba(60, 60, 67, 0.6); /* 与 secondary 同阶（历史名） */
-  --faint: rgba(60, 60, 67, 0.32); /* tertiaryLabel / placeholder */
+  --secondary: rgba(60, 60, 67, 0.8); /* secondaryLabel */
+  --muted: rgba(60, 60, 67, 0.74);
+  --faint: rgba(60, 60, 67, 0.56); /* tertiaryLabel / placeholder */
   --quaternary: rgba(60, 60, 67, 0.18);
 
   /* 主色 = 强调色（设置里选的主题色真正生效的地方）。
@@ -133,7 +133,7 @@
   --foreground: #ffffff;
   --secondary: rgba(235, 235, 245, 0.6);
   --muted: rgba(235, 235, 245, 0.6);
-  --faint: rgba(235, 235, 245, 0.3);
+  --faint: rgba(235, 235, 245, 0.48);
   --quaternary: rgba(235, 235, 245, 0.16);
 
   --primary: var(--accent-solid);
@@ -348,7 +348,7 @@
   .nsb-expanded-workspace {
     position: fixed;
     inset: 0.75rem;
-    z-index: 40;
+    z-index: 41;
   }
 
   /* 展开面板保留桌面标题栏，避免收起按钮与原生窗口控件重叠。 */
@@ -578,3 +578,34 @@
 }
 .reduce-motion details::details-content { transition: none; }
 @media (prefers-reduced-motion: reduce) { details::details-content { transition: none; } }
+
+/* Workspace grids */
+.workspace-body {
+  container: workspace / inline-size;
+  /* Keep the assistant beside the scrolling content, including the last row. */
+  padding-inline-end: 62px;
+}
+.assistant-launcher { width: 40px; height: 40px; }
+.workspace-body .nsb-expanded-workspace { margin-bottom: 0; }
+.workspace-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--tile-width, 18.5rem)), 1fr));
+  gap: 1rem;
+}
+.workspace-grid-wide { --tile-width: 23rem; }
+.workspace-pair { grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr)); }
+.workspace-grid > *, .workspace-split > * { min-width: 0; }
+.workspace-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 1.25rem;
+}
+@container workspace (min-width: 58.25rem) {
+  .workspace-split { grid-template-columns: minmax(0, 2fr) minmax(18rem, 1fr); }
+}
+@media (max-width: 639px) {
+  .workspace-body { padding-inline-end: 12px; }
+  .assistant-launcher { top: 18px; right: 18px; width: 36px; height: 36px; }
+  .nsb-topbar { padding-inline-end: 56px; }
+}

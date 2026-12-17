@@ -228,12 +228,12 @@ export default function TlsPage() {
       {siteCerts.length === 0 && ready ? (
         <EmptyState icon={ShieldCheck} title={t("tls.empty")} hint={t("tls.issueHint")} />
       ) : (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+        <div className="workspace-grid">
           {siteCerts.map((c) => (
-            <Card key={c.id} className="p-4">
+            <Card key={c.id} className="flex min-w-0 flex-col gap-3 p-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="truncate font-mono text-[13px] font-medium">{c.subject}</p>
+                  <p title={c.subject} className="break-all font-mono text-[13px] font-medium">{c.subject}</p>
                   <p className="mt-0.5 text-[11px] text-faint">
                     {c.sans.length > 1 ? `${c.sans.length} ${t("tls.domainsCount")}` : t("tls.singleDomain")} ·{" "}
                     {formatDate(c.notBefore)} →{" "}
@@ -244,7 +244,7 @@ export default function TlsPage() {
                   <CalendarClock className="h-3 w-3" /> {c.notAfter <= Date.now() ? t("cert.expired") : `${daysLeft(c.notAfter)} ${t("tls.daysLeft")}`}
                 </Badge>
               </div>
-              <div className="mt-3 flex flex-wrap gap-2 border-t border-dashed border-separator pt-3">
+              <div className="mt-auto flex flex-wrap gap-2 border-t border-dashed border-separator pt-3">
                 {c.kind === "site" && (
                   <Button variant="secondary" size="sm" disabled={!ready || reissuing} onClick={(event) => { actionTrigger.current = event.currentTarget; setActionError(null); setReissueTarget({ cert: c, action: "reissue" }); }}>
                     <RefreshCw className="h-3 w-3" /> {t("tls.reissue")}

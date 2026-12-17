@@ -106,17 +106,30 @@ func (c *Core) healthCheck(ctx context.Context) (healthReport, error) {
 	}
 	has := map[string]bool{}
 	for _, p := range installed {
+		if err := ctx.Err(); err != nil {
+			return r, err
+		}
 		id, version, path := p["id"].(string), p["version"].(string), p["installPath"].(string)
 		has[id] = true
 		has[id+"@"+canonicalVersion(version)] = true
 		if info, err := os.Stat(path); err != nil || !info.IsDir() {
 			r.issue("install-"+id+"-"+version, "error", id+" "+version+" 安装目录缺失或无法访问", DisplayPath(path), "/packages")
+			continue
+		}
+		manifest, entryErr := c.installedManifest(path, id, version)
+		if entryErr == nil {
+			entry, _ := manifest["entry"].(string)
+			entryErr = checkPackageEntry(path, packagePath(path, entry), id, version, manifest["run"] != nil)
+		}
+		if entryErr != nil {
+			problem := publicError(entryErr)
+			r.issue("install-entry-"+id+"-"+version, "error", id+" "+version+" 入口检查失败", problem.Message+"；安装目录："+DisplayPath(path)+"。请核对套件描述和入口文件，或重新安装此版本。", "/packages")
 		}
 	}
 	if len(installed) == 0 {
 		r.issue("no-packages", "info", "还没有安装套件", "先安装 Web 服务器与运行时，再创建站点", "/packages")
 	}
-	r.coverage("packages", "安装记录与目录", "checked", fmt.Sprintf("%d 个安装记录；检查目录存在性，不验证全部文件完整性", len(installed)))
+	r.coverage("packages", "安装记录与目录", "checked", fmt.Sprintf("%d 个安装记录；检查安装目录、程序入口和路径归属，不验证全部文件完整性", len(installed)))
 	c.healthPorts(ctx, &r)
 	sites, err := c.sites(ctx)
 	if err != nil {

@@ -69,8 +69,13 @@ export function Sidebar() {
   const collapsed = narrow || preferredCollapsed;
   const toggle = useUI((s) => s.toggleSidebar);
   const t = useT();
+  const toggleLabel = t(collapsed ? "palette.expand" : "palette.collapse");
   const { pathname } = useLocation();
   const { isMac, isDesktop } = useDesktopWindow();
+  const navRef = React.useRef<HTMLElement>(null);
+  React.useEffect(() => {
+    navRef.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest" });
+  }, [pathname, collapsed]);
 
   return (
     <motion.aside
@@ -92,7 +97,7 @@ export function Sidebar() {
         {!collapsed && <div className="h-full min-w-2 flex-1 self-stretch" />}
       </div>
 
-      <nav className="nsb-no-drag flex flex-1 flex-col gap-4 overflow-y-auto overflow-x-hidden px-2.5 py-1.5 no-scrollbar">
+      <nav ref={navRef} className="nsb-no-drag flex flex-1 flex-col gap-4 overflow-y-auto overflow-x-hidden px-2.5 py-1.5 no-scrollbar">
         {NAV.map((section) => (
           <div key={section.group} className="flex flex-col gap-0.5">
             {!collapsed && (
@@ -175,13 +180,14 @@ export function Sidebar() {
             <button
               type="button"
               onClick={toggle}
-              aria-label={t("palette.collapse")}
+              aria-label={toggleLabel}
+              aria-expanded={!collapsed}
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-faint transition-colors hover:bg-fill hover:text-secondary"
             >
               {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
             </button>
           </TooltipTrigger>
-          <TooltipContent side="right">{t("palette.collapse")}</TooltipContent>
+          <TooltipContent side="right">{toggleLabel}</TooltipContent>
         </Tooltip>}
       </div>
     </motion.aside>

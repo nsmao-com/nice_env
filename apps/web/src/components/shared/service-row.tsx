@@ -65,7 +65,7 @@ export function ServiceRow({ service, dragHandle, dragPreview = false }: { servi
 
       <ServiceIcon id={service.id} className="h-4 w-4" />
 
-      <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{service.label}</span>
+      <span className="min-w-0 flex-1 truncate text-[13px] font-medium" title={service.label}>{service.label}</span>
 
       {service.version && (
         <span className="hidden shrink-0 font-mono text-[11px] text-faint sm:inline">
@@ -136,13 +136,13 @@ export function ServiceRow({ service, dragHandle, dragPreview = false }: { servi
         <ServiceAutoStartButton service={service} disabled={busy || dragPreview} />
         <ServiceWebButton service={service} disabled={busy || dragPreview} />
         <SftpgoConfigButton service={service} disabled={busy || dragPreview} />
-        <Button variant="ghost" size="icon-sm" className="shrink-0 text-faint" title={t("svc.diagnose")} aria-label={t("svc.diagnose")} disabled={dragPreview} onClick={() => setDiagOpen(true)}>
+        <Button variant="ghost" size="icon-sm" className="shrink-0 text-muted hover:text-foreground" title={t("svc.diagnose")} aria-label={t("svc.diagnose")} disabled={dragPreview} onClick={() => setDiagOpen(true)}>
           <Stethoscope className="h-3.5 w-3.5" />
         </Button>
         <Button
           variant="ghost"
           size="icon-sm"
-          className="shrink-0 text-faint opacity-100 transition-opacity hover:text-secondary sm:opacity-0 sm:group-hover/item:opacity-100 focus-visible:opacity-100"
+          className="shrink-0 text-muted hover:text-foreground"
           title={t("common.restart")}
           aria-label={t("common.restart")}
           disabled={actionDisabled || service.missingRequires.length > 0}
@@ -154,7 +154,7 @@ export function ServiceRow({ service, dragHandle, dragPreview = false }: { servi
           <Button
             variant="ghost"
             size="icon-sm"
-            className="shrink-0 text-faint opacity-100 transition-opacity hover:text-secondary sm:opacity-0 sm:group-hover/item:opacity-100 focus-visible:opacity-100"
+            className="shrink-0 text-muted hover:text-foreground"
             title={t("logs.title")}
             aria-label={t("logs.title")}
             disabled={dragPreview}

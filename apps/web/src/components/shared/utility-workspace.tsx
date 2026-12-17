@@ -82,15 +82,20 @@ export function UtilityWorkspace({ section = "tools" }: { section?: "tools" | "n
   const title = section === "tools" ? t("tools.title") : t(("nav." + section) as "nav.network");
   return <div className="pb-8">
     <PageHeader title={title} subtitle={t(("workspace." + section) as "workspace.tools")} />
-    <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+    <div className="workspace-grid workspace-pair items-start">
       {section === "tools" && <><div id="nsb-tool-ports" className="min-w-0 scroll-mt-6"><PortLookupTool request={portRequest} /></div><PortTool onInspect={inspectPort} /></>}
-      {section === "network" && <><DnsTool /><div className="min-w-0 xl:col-span-2"><HostsTool /></div></>}
+      {section === "network" && <><DnsTool /><HostsTool /></>}
       {section === "environment" && <><PathEnvCard /><TerminalInjectTool /></>}
       {section === "backups" && <BackupTool />}
-      {section === "diagnostics" && <><div className="xl:col-span-2"><HealthCard /></div><ServiceRepairPanel /><RepairTool /><ToolCard icon={Stethoscope} title={t("diag.title")} hint={t("diag.hint")}><DiagnosticsCard /></ToolCard></>}
-      {section === "tasks" && <div className="xl:col-span-2"><CronTool /></div>}
-      {section === "tunnels" && <div className="xl:col-span-2"><TunnelTool /></div>}
-      {section === "models" && <div className="xl:col-span-2"><OllamaTool /></div>}
+      {section === "diagnostics" && <>
+        <div className="col-span-full"><HealthCard /></div>
+        <ServiceRepairPanel />
+        <RepairTool />
+        <div className="col-span-full"><ToolCard icon={Stethoscope} title={t("diag.title")} hint={t("diag.hint")}><DiagnosticsCard /></ToolCard></div>
+      </>}
+      {section === "tasks" && <CronTool />}
+      {section === "tunnels" && <TunnelTool />}
+      {section === "models" && <OllamaTool />}
     </div>
   </div>;
 }

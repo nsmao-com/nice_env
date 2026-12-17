@@ -94,7 +94,7 @@ func (c *Core) checkConfig(ctx context.Context, t configTarget) configCheck {
 		return r
 	}
 	r.Detail = redactDiagnostic(strings.Join(validation.Messages, "\n"))
-	if t.spec.pkg == "nginx" || t.spec.pkg == "apache" || t.spec.pkg == "caddy" {
+	if t.spec.native() {
 		r.Method = "native"
 		r.OK = validation.OK
 		if r.OK {

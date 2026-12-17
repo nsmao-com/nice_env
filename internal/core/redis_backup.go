@@ -784,7 +784,7 @@ func (c *Core) createRedisBackup(ctx context.Context, version string) (any, erro
 	expected := filepath.Join(c.Home, "data", "redis")
 	// Redis reports getcwd(), which can resolve /var to /private/var on macOS.
 	// Keep reading only from the managed directory, never the reported path.
-	actual := redisNativePath(actualDir)
+	actual := redisNativePath(databaseDataPath(actualDir))
 	if !filepath.IsAbs(actual) || !strings.EqualFold(filepath.VolumeName(DisplayPath(actual)), filepath.VolumeName(DisplayPath(expected))) {
 		return nil, invalid("Redis 实际持久化目录与受管目录不符")
 	}

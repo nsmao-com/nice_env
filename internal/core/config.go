@@ -39,6 +39,7 @@ var configSpecs = []configSpec{
 type configTarget struct {
 	spec                        configSpec
 	key, path, program, version string
+	installRoot                 Path
 }
 type configIssue struct {
 	Line     int    `json:"line"`
@@ -64,26 +65,22 @@ func (c *Core) configTargets(ctx context.Context) ([]configTarget, error) {
 		}
 		id, _ := view["id"].(string)
 		version, _ := view["version"].(string)
-		entry, _ := view["entry"].(string)
-		if !safePart(id) || !safePart(version) {
-			return nil, invalid("配置对应的套件版本无效")
-		}
-		var root string
-		switch path := installation["installPath"].(type) {
-		case Path:
-			root = string(path)
-		case string:
-			root = path
-		default:
-			return nil, invalid("套件安装目录格式无效")
-		}
-		program, err := relativePath(root, entry)
-		if err != nil {
-			return nil, err
-		}
 		for _, spec := range configSpecs {
 			if spec.pkg != id || spec.shared && view["active"] != true {
 				continue
+			}
+			if !safePart(id) || !safePart(version) {
+				return nil, invalid("配置对应的套件版本无效")
+			}
+			// Config paths are independent of the executable. A legacy install
+			// without a snapshot must not block unrelated configs or backups.
+			root, _ := installation["installPath"].(Path)
+			var program string
+			if spec.native() {
+				entry, _ := view["entry"].(string)
+				if filepath.IsAbs(string(root)) {
+					program = packagePath(string(root), entry)
+				}
 			}
 			key := spec.kind
 			path := filepath.Join(c.Home, "etc", id, spec.file)
@@ -94,7 +91,7 @@ func (c *Core) configTargets(ctx context.Context) ([]configTarget, error) {
 			if id == "postgresql" {
 				path = filepath.Join(c.Home, "data", id, version, spec.file)
 			}
-			out = append(out, configTarget{spec: spec, key: key, path: path, program: program, version: version})
+			out = append(out, configTarget{spec: spec, key: key, path: path, program: program, version: version, installRoot: root})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].key < out[j].key })
@@ -193,7 +190,7 @@ func (c *Core) registerConfigs() {
 					break
 				}
 			}
-			native := target.spec.pkg == "nginx" || target.spec.pkg == "apache" || target.spec.pkg == "caddy"
+			native := target.spec.native() && target.program != ""
 			out = append(out, map[string]any{"kind": target.key, "label": target.spec.label + " " + target.version, "description": "保存前检查内容并备份原文件；已运行服务需要重新加载配置。", "path": Path(target.path), "exists": exists, "sizeBytes": size, "language": target.spec.language, "validated": native, "usedByService": used, "requiresPackage": target.spec.pkg, "resettable": configResettable(target.spec.pkg)})
 		}
 		return out, nil
@@ -343,6 +340,10 @@ func (c *Core) applyConfig(ctx context.Context, data json.RawMessage) (any, erro
 	return nil, &AppError{Code: "CONFIG_RESTART_REQUIRED", Message: "此服务需要重启才能应用配置，请选择重启"}
 }
 
+func (s configSpec) native() bool {
+	return s.pkg == "nginx" || s.pkg == "apache" || s.pkg == "caddy"
+}
+
 func (c *Core) validateConfig(ctx context.Context, target configTarget, content string) (configValidation, error) {
 	result := configValidation{OK: true, Messages: []string{}, Issues: []configIssue{}}
 	if len(content) > maxTextFile || !utf8.ValidString(content) || strings.ContainsRune(content, 0) {
@@ -373,7 +374,7 @@ func (c *Core) validateConfig(ctx context.Context, target configTarget, content 
 		result.Messages = append(result.Messages, "仅完成 INI 结构检查；选项名称、扩展依赖和实际可运行性需由服务原生检查确认。")
 		return result, nil
 	}
-	if target.spec.pkg != "nginx" && target.spec.pkg != "apache" && target.spec.pkg != "caddy" {
+	if !target.spec.native() {
 		if target.spec.language == "yaml" {
 			decoder := yaml.NewDecoder(strings.NewReader(content))
 			var document map[string]any
@@ -401,6 +402,15 @@ func (c *Core) validateConfig(ctx context.Context, target configTarget, content 
 		}
 		result.Messages = append(result.Messages, "已完成基础格式检查；选项名称、外部文件和完整配置是否生效需由对应服务确认。")
 		return result, nil
+	}
+	if target.program == "" {
+		return result, missingPackageEntry(target.spec.pkg, target.version)
+	}
+	// Targets built directly by resolveService have already passed this check.
+	if target.installRoot != "" {
+		if err := checkPackageEntry(string(target.installRoot), target.program, target.spec.pkg, target.version, true); err != nil {
+			return result, err
+		}
 	}
 	if err := managedDirectory(c.Home, filepath.Dir(target.path)); err != nil {
 		return result, err

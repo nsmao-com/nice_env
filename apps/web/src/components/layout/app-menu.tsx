@@ -221,7 +221,12 @@ export function AppMenu({ collapsed }: { collapsed: boolean }) {
             )}
           </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-56" onCloseAutoFocus={(e) => e.preventDefault()}>
+        <DropdownMenuContent
+          align="start"
+          collisionPadding={8}
+          className="w-56 [&_[role=menuitem]]:py-1 [&_[role=separator]]:my-1"
+          onCloseAutoFocus={(e) => e.preventDefault()}
+        >
           <DropdownMenuLabel>
             NiceEnv <span className="font-mono text-faint">{formatAppVersion(version)}</span>
           </DropdownMenuLabel>

@@ -177,7 +177,7 @@ func (c *Core) mysqlConnection(ctx context.Context, e *serviceEntry, password st
 		db.Close()
 		return nil, &AppError{Code: "MYSQL_AUTH_FAILED", Message: "无法验证数据库 root 凭据", Detail: err.Error()}
 	}
-	actual, statErr := os.Stat(filepath.Clean(mysqlDataPath(data)))
+	actual, statErr := os.Stat(filepath.Clean(databaseDataPath(data)))
 	expected, expectedErr := os.Stat(r.data)
 	if statErr != nil || expectedErr != nil || !actual.IsDir() || !os.SameFile(actual, expected) {
 		db.Close()

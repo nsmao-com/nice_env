@@ -470,7 +470,17 @@ function ConfigEditSession({
   return (
     <>
       <Dialog open onOpenChange={(v) => !v && close()}>
-        <DialogContent hideClose={busy} className="flex h-[88dvh] max-h-[calc(100dvh-24px)] max-w-5xl flex-col gap-0 overflow-hidden p-0">
+        <DialogContent
+          hideClose={busy}
+          onOpenAutoFocus={(event) => {
+            // Focus the dialog itself so the first toolbar tooltip doesn't swallow Escape.
+            if (event.target instanceof HTMLElement) {
+              event.preventDefault();
+              event.target.focus();
+            }
+          }}
+          className="flex h-[88dvh] max-h-[calc(100dvh-24px)] max-w-5xl flex-col gap-0 overflow-hidden p-0"
+        >
           <DialogHeader className="shrink-0 border-b border-border py-3.5 pl-4 pr-12 sm:pl-5">
             <div className="flex flex-wrap items-center gap-3">
               <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-primary/30 bg-primary-soft">

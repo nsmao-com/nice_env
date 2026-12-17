@@ -633,27 +633,7 @@ export default function PackagesPage() {
         title={t("packages.title")}
         subtitle={t("packages.subtitle")}
         actions={
-          <div className="flex max-w-full flex-wrap items-center gap-2">
-            <div className="relative w-full sm:w-auto">
-              <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-faint" />
-              <input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder={t("packages.search")}
-                aria-label={t("packages.search")}
-                className="h-8 w-full rounded-lg border border-border bg-card pl-8 pr-3 text-[13px] outline-none transition-colors placeholder:text-faint focus:border-primary sm:w-52"
-              />
-            </div>
-            <Select value={packageFilter} onValueChange={(value) => setPackageFilter(value as PackageFilter)}>
-              <SelectTrigger aria-label={t("packages.filter")} className="h-8 w-full text-xs sm:w-36"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">{t("packages.filterAll")}</SelectItem>
-                <SelectItem value="installed">{t("versions.installed")}</SelectItem>
-                <SelectItem value="running">{t("state.running")}</SelectItem>
-                <SelectItem value="updates">{t("packages.hasNewer")}</SelectItem>
-              </SelectContent>
-            </Select>
-            {hasFilters && <Button variant="ghost" size="sm" onClick={resetFilters}>{t("packages.resetFilters")}</Button>}
+          <>
             <Button variant="ghost" size="sm" disabled={!isDesktop || !dataReady || catalogRefreshing} onClick={() => void refreshAllVersions()} title={t("packages.refreshVersionsHint")}>
               <RefreshCw className={cn("h-3.5 w-3.5", catalogRefreshing && "animate-spin")} /> {t("packages.refreshVersions")}
             </Button>
@@ -664,18 +644,42 @@ export default function PackagesPage() {
               <Download className={cn("h-3.5 w-3.5", bulkUpdateQueue.length > 0 && "animate-bounce")} />
               {bulkUpdateQueue.length > 0 ? `${t("packages.updating")} ${bulkUpdateIndex + 1}/${bulkUpdateQueue.length}` : `${t("packages.installAllUpdates")} (${bulkUpdateTargets.length})`}
             </Button>}
-            <Button variant="outline" size="sm" disabled={actionsDisabled} onClick={() => openBulk("start")}>
-              <Play className="h-3.5 w-3.5" /> {t("packages.startAll")}
-            </Button>
-            <Button variant="outline" size="sm" disabled={actionsDisabled} onClick={() => openBulk("stop")}>
-              <Square className="h-3 w-3" /> {t("packages.stopAll")}
-            </Button>
-            <Button variant="outline" size="sm" disabled={actionsDisabled} onClick={() => openBulk("restart")}>
-              <RotateCw className="h-3.5 w-3.5" /> {t("packages.restartAll")}
-            </Button>
-          </div>
+          </>
         }
       />
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <div className="relative w-full sm:min-w-[180px] sm:flex-1">
+          <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-faint" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={t("packages.search")}
+            aria-label={t("packages.search")}
+            className="h-8 w-full rounded-lg border border-border bg-card pl-8 pr-3 text-[13px] outline-none transition-colors placeholder:text-faint focus:border-primary"
+          />
+        </div>
+        <Select value={packageFilter} onValueChange={(value) => setPackageFilter(value as PackageFilter)}>
+          <SelectTrigger aria-label={t("packages.filter")} className="h-8 w-full text-xs sm:w-36"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">{t("packages.filterAll")}</SelectItem>
+            <SelectItem value="installed">{t("versions.installed")}</SelectItem>
+            <SelectItem value="running">{t("state.running")}</SelectItem>
+            <SelectItem value="updates">{t("packages.hasNewer")}</SelectItem>
+          </SelectContent>
+        </Select>
+        {hasFilters && <Button variant="ghost" size="sm" onClick={resetFilters}>{t("packages.resetFilters")}</Button>}
+        <div className="ml-auto flex flex-wrap items-center gap-1">
+          <Button variant="outline" size="sm" disabled={actionsDisabled} onClick={() => openBulk("start")}>
+            <Play className="h-3.5 w-3.5" /> {t("packages.startAll")}
+          </Button>
+          <Button variant="outline" size="sm" disabled={actionsDisabled} onClick={() => openBulk("stop")}>
+            <Square className="h-3 w-3" /> {t("packages.stopAll")}
+          </Button>
+          <Button variant="outline" size="sm" disabled={actionsDisabled} onClick={() => openBulk("restart")}>
+            <RotateCw className="h-3.5 w-3.5" /> {t("packages.restartAll")}
+          </Button>
+        </div>
+      </div>
 
       {readStatus}
 

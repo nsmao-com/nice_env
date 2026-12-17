@@ -119,7 +119,7 @@ export default function ProxyPage() {
         </div>
       )}
 
-      <div className="mb-6 grid grid-cols-1 gap-4 md:grid-cols-2">
+      <div className="workspace-grid workspace-pair mb-6">
         {/* 内核控制 */}
         <Card className={cn(running && "breath border-running/25")}>
           <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
@@ -258,7 +258,7 @@ export default function ProxyPage() {
           {t("proxy.noGroups")}
         </p>
       ) : (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div className="workspace-grid workspace-pair">
           {groups.map((g) => (
             <ProxyGroupCard key={`${profiles.find((p) => p.active)?.id}:${g.name}`} group={g} onChange={refresh} disabled={busy} />
           ))}

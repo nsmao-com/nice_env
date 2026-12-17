@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -17,9 +18,10 @@ import (
 )
 
 type Catalog struct {
-	Revision int              `json:"revision"`
-	Updated  string           `json:"updated"`
-	Packages []map[string]any `json:"packages"`
+	Revision    int              `json:"revision"`
+	Updated     string           `json:"updated"`
+	Packages    []map[string]any `json:"packages"`
+	legacyRedis map[string]any
 }
 
 func compatible(entry map[string]any) bool {
@@ -125,6 +127,13 @@ func loadCatalog(home string) (Catalog, error) {
 		}
 	}
 	merge(result.Packages)
+	// Pre-0.2.164 Windows installs recorded this exact archive as 5.0.14.
+	// Only reuse the bundled definition, never an override or a nearby version.
+	if runtime.GOOS == "windows" {
+		if redis := entries["redis@5.0.14.1"]; redis["entry"] == "redis-server.exe" && redis["sha256"] == "018ea18a35876383cbb5f4cd0258adfc87747cf9d619bce1cf73a2e36f720ccf" {
+			result.legacyRedis = redis
+		}
+	}
 	for _, path := range layers {
 		layer, valid := readManifestLayer(path)
 		if !valid {
@@ -156,6 +165,32 @@ func installedSnapshot(dir, key string) map[string]any {
 		return nil
 	}
 	return snapshot
+}
+
+func (c *Core) installedDefinition(dir, key string) map[string]any {
+	snapshot := installedSnapshot(dir, key)
+	if snapshot != nil || key != "redis@5.0.14" || c.catalog.legacyRedis == nil {
+		return snapshot
+	}
+	info, err := os.Lstat(filepath.Join(dir, "redis-server.exe"))
+	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
+		return nil
+	}
+	legacy := maps.Clone(c.catalog.legacyRedis)
+	legacy["version"] = "5.0.14"
+	return legacy
+}
+
+func (c *Core) installedManifest(dir, id, version string) (map[string]any, error) {
+	key := id + "@" + canonicalVersion(version)
+	if snapshot := c.installedDefinition(dir, key); snapshot != nil {
+		return snapshot, nil
+	}
+	entry, err := c.findPackage(key)
+	if err != nil {
+		return nil, missingPackageEntry(id, version)
+	}
+	return entry, nil
 }
 
 func (c *Core) registerCatalog() {
@@ -199,16 +234,15 @@ func (c *Core) registerCatalog() {
 		}
 		// Validate before persisting the choice, including when PATH sync is off.
 		p := Package{ID: args.ID, Version: selected, Category: category, Install: &Installation{Version: selected, InstallPath: dir}}
+		manifest, err := c.installedManifest(dir, args.ID, selected)
+		if err != nil {
+			return nil, err
+		}
+		p.Entry, _ = manifest["entry"].(string)
+		if err := checkPackageEntry(dir, packagePath(dir, p.Entry), args.ID, selected, manifest["run"] != nil); err != nil {
+			return nil, err
+		}
 		if projectRuntimePackage(p) {
-			packageID := args.ID + "@" + canonicalVersion(selected)
-			manifest := installedSnapshot(dir, packageID)
-			if manifest == nil {
-				manifest, err = c.findPackage(packageID)
-				if err != nil {
-					return nil, invalid("安装记录缺少入口信息，请重新安装 " + packageID)
-				}
-			}
-			p.Entry, _ = manifest["entry"].(string)
 			if _, err := runtimeDirectory(p); err != nil {
 				return nil, &AppError{Code: "TERMINAL_RUNTIME_UNAVAILABLE", Message: runtimeLabel(p) + " " + selected + " 无法切换：" + publicError(err).Message}
 			}
@@ -272,7 +306,7 @@ func (c *Core) packageViews(ctx context.Context) ([]map[string]any, error) {
 		if active[id] == "" || newerVersion(version, active[id]) {
 			active[id] = version
 		}
-		snapshot := installedSnapshot(record["installPath"].(string), key)
+		snapshot := c.installedDefinition(record["installPath"].(string), key)
 		index, found := indices[key]
 		if snapshot != nil {
 			if name, ok := snapshot["displayName"].(string); ok {

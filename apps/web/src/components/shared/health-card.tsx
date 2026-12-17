@@ -39,7 +39,7 @@ export function HealthCard() {
   };
 
   return <Card className="min-w-0" aria-label={t("health.title")}>
-    <CardHeader className="flex-row flex-wrap items-center gap-3">
+    <CardHeader className={cn("flex-row flex-wrap items-center gap-3", !error && !loading && !report && "pb-5")}>
       <div className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-card-2", tone)}>
         <Activity className="h-4 w-4" strokeWidth={1.8} />
       </div>
@@ -54,7 +54,7 @@ export function HealthCard() {
         {t(loading ? "health.checking" : report || error ? "health.retry" : "health.start")}
       </Button>
     </CardHeader>
-    <CardContent className="min-w-0 space-y-3 [overflow-wrap:anywhere]">
+    <CardContent className="min-w-0 space-y-3 empty:hidden [overflow-wrap:anywhere]">
       {error && <div role="alert" className="rounded-lg border border-error/25 bg-error-soft/40 px-3 py-2.5 text-xs text-error">
         <p>{t(report ? "health.refreshFailed" : "health.readFailed")}</p>
         <p className="mt-1 text-[11px]">{error.message}</p>

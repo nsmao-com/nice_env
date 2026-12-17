@@ -110,13 +110,13 @@ export default function Page() {
     {settings.isPending && <p role="status" className="mb-4 text-sm text-muted">{t("rewrites.loading")}</p>}
     <p role="status" className="mb-3 text-xs text-muted">{SERVERS[server]} · {t("rewrites.count").replace("{count}", String(filtered.length))}</p>
     {!filtered.length && <div className="rounded-2xl border border-dashed border-border p-10 text-center"><Search className="mx-auto mb-3 h-6 w-6 text-muted" /><p className="text-sm">{category === "custom" && !normalizedQuery ? t("rewrites.noCustom") : t("rewrites.noMatches")}</p><p className="mt-2 text-xs text-muted">{t("rewrites.noMatchesHint")}</p><Button variant="secondary" className="mt-4" onClick={() => { setQuery(""); setCategory("all"); }}>{t("rewrites.clearFilters")}</Button></div>}
-    <div className="grid items-start gap-4 xl:grid-cols-2">
-      {filtered.map(({ item, index, builtin }) => <article key={`${index == null ? "builtin" : index}:${item.server}:${item.name}`} className="min-w-0 overflow-hidden rounded-2xl border border-border bg-surface">
-        <div className="space-y-3 p-5">
+    <div className="workspace-grid workspace-grid-wide">
+      {filtered.map(({ item, index, builtin }) => <article key={`${index == null ? "builtin" : index}:${item.server}:${item.name}`} className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-surface">
+        <div className="flex flex-1 flex-col gap-3 p-5">
           <div className="flex items-start gap-3"><h2 className="min-w-0 flex-1 break-words text-base font-semibold">{item.name}</h2><span className="shrink-0 rounded-full bg-fill px-2.5 py-1 text-[11px] text-secondary">{t(categoryLabelKey(categoryOf(builtin ?? item)))}</span></div>
           <p className="text-sm leading-relaxed text-secondary">{builtin?.description ?? t("rewrites.customDescription")}</p>
           {builtin && <div className="flex items-start gap-2 text-xs text-muted"><FolderOpen className="h-4 w-4 shrink-0" /><span>{t("rewrites.documentRoot")}：<code className="break-words text-secondary">{builtin.documentRoot}</code></span></div>}
-          <div className="flex flex-wrap items-center gap-1.5 pt-1">
+          <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-1">
             <Button size="sm" variant="secondary" disabled={!settings.isSuccess} onClick={() => openDraft({ ...item, name: copyName(item) })}><Copy className="h-3.5 w-3.5" />{t("rewrites.copyEdit")}</Button>
             {index != null && <><Button size="sm" variant="ghost" disabled={!settings.isSuccess} onClick={() => openDraft(item, index)}><Pencil className="h-3.5 w-3.5" />{t("common.edit")}</Button><Button size="icon-sm" variant="ghost" disabled={busy} className="ml-auto text-error" aria-label={`${t("common.delete")} ${item.name}`} onClick={() => setRemove(index)}><Trash2 className="h-3.5 w-3.5" /></Button></>}
             {builtin && <a href={builtin.source} target="_blank" rel="noreferrer" className="ml-auto inline-flex items-center gap-1 rounded-full px-2 py-2 text-xs text-muted hover:text-primary focus-visible:outline-primary">{t("rewrites.documentation")}<ExternalLink className="h-3 w-3" /></a>}

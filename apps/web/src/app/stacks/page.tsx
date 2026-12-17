@@ -125,7 +125,7 @@ export default function StacksPage() {
           }
         />
       ) : (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 2xl:grid-cols-3">
+        <div className="workspace-grid workspace-grid-wide">
           <AnimatePresence>
             {stacks.map((stack) => {
               const resolved = resolvedStackItems(stack.items, services, packages);
@@ -150,7 +150,7 @@ export default function StacksPage() {
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
-                          <span className="truncate text-[14px] font-medium">{stack.name}</span>
+                          <span title={stack.name} className="truncate text-[14px] font-medium">{stack.name}</span>
                           {stack.builtin && <Badge variant="default">{t("stack.preset")}</Badge>}
                         </div>
                         <p className="mt-0.5 line-clamp-2 text-[11.5px] text-faint">

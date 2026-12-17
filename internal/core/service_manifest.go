@@ -15,18 +15,26 @@ import (
 
 var argumentPlaceholder = regexp.MustCompile(`\{[a-zA-Z][a-zA-Z0-9_+-]*\}`)
 
+func packagePath(root, value string) string {
+	if strings.TrimSpace(value) == "" || strings.ContainsAny(value, "\r\n{}") || runtime.GOOS == "windows" && strings.ContainsAny(value, `<>"|?*`) {
+		return ""
+	}
+	clean, err := relativePath(".", value)
+	if err != nil || clean == "." || !filepath.IsLocal(clean) {
+		return ""
+	}
+	return filepath.Join(root, clean)
+}
+
+func missingPackageEntry(id, version string) error {
+	return &AppError{Code: "ENTRY_INVALID", Message: id + " " + version + " 的程序入口缺失或无效", Hint: "请检查该版本的安装目录和套件描述，或重新安装该版本。"}
+}
+
 func validatePackageLayout(pkg Package) error {
 	bad := func(field string) error {
 		return &AppError{Code: "MANIFEST_INVALID", Message: "套件 " + pkg.ID + " 的安装或启动参数无效：" + field, Hint: "请刷新套件清单，或检查自定义模块的对应字段。"}
 	}
-	validPath := func(value string) bool {
-		if strings.TrimSpace(value) == "" || strings.ContainsAny(value, "\r\n{}") || runtime.GOOS == "windows" && strings.ContainsAny(value, `<>"|?*`) {
-			return false
-		}
-		clean, err := relativePath(".", value)
-		return err == nil && clean != "." && filepath.IsLocal(clean)
-	}
-	if !validPath(pkg.Entry) {
+	if packagePath(".", pkg.Entry) == "" {
 		return bad("entry")
 	}
 	run := pkg.Run
@@ -55,12 +63,12 @@ func validatePackageLayout(pkg Package) error {
 		return bad("run.configFile")
 	}
 	for field, value := range map[string]string{"dataDir": run.DataDir, "configFile": run.ConfigFile, "initMarker": run.InitMarker, "initBin": run.InitBin} {
-		if value != "" && !validPath(value) {
+		if value != "" && packagePath(".", value) == "" {
 			return bad("run." + field)
 		}
 	}
 	for _, directory := range run.InitDirs {
-		if !validPath(directory) {
+		if packagePath(".", directory) == "" {
 			return bad("run.initDirs")
 		}
 	}

@@ -6,9 +6,9 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// Windows mysqld can report @@datadir as raw system-code-page bytes.
+// Windows mysqld and native Redis can report paths as system-code-page bytes.
 // Decode only this server path, and still verify the directory's file identity.
-func mysqlDataPath(raw string) string {
+func databaseDataPath(raw string) string {
 	if utf8.ValidString(raw) || len(raw) > 32768 {
 		return raw
 	}

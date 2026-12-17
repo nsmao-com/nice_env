@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -242,8 +243,18 @@ func (c *Core) startServiceAttempt(ctx context.Context, e *serviceEntry, automat
 		return err
 	}
 	transferred := false
+	var redisConfig string
+	cleanupConfig := func() error {
+		if redisConfig != "" {
+			if err := os.Remove(redisConfig); err != nil && !os.IsNotExist(err) {
+				return err
+			}
+		}
+		return nil
+	}
 	defer func() {
 		if !transferred {
+			_ = cleanupConfig()
 			_ = unlock()
 		}
 	}()
@@ -330,7 +341,8 @@ func (c *Core) startServiceAttempt(ctx context.Context, e *serviceEntry, automat
 		}
 	}
 	if e.pkg.ID == "redis" {
-		if err = c.prepareRedis(ctx, e, r); err != nil {
+		redisConfig, err = c.prepareRedis(ctx, e, r)
+		if err != nil {
 			c.serviceError(e, err)
 			return err
 		}
@@ -410,7 +422,8 @@ func (c *Core) startServiceAttempt(ctx context.Context, e *serviceEntry, automat
 		defer c.services.wg.Done()
 		result := child.Wait()
 		cancel()
-		logErr := log.Close()
+		// Native Windows Redis reopens the runtime config in BGSAVE workers.
+		logErr := errors.Join(log.Close(), cleanupConfig())
 		unlockErr := unlock()
 		c.services.mu.Lock()
 		if e.child == child {
@@ -684,7 +697,13 @@ func (c *Core) stopOwned(ctx context.Context, e *serviceEntry, force bool) error
 			c.services.mu.Unlock()
 		}
 	}()
-	if !force {
+	// A previous request may have timed out after the service closed its
+	// listener. Wait on the same child instead of reconnecting to that port.
+	if force {
+		if err := child.Stop(); err != nil {
+			return err
+		}
+	} else if previous != "stopping" {
 		if isMySQLEngine(e.pkg.ID) {
 			if err := c.shutdownMySQL(ctx, e); err != nil {
 				return err
@@ -752,8 +771,6 @@ func (c *Core) stopOwned(ctx context.Context, e *serviceEntry, force bool) error
 		} else if err := child.RequestStop(); err != nil {
 			return &AppError{Code: "SERVICE_GRACEFUL_UNAVAILABLE", Message: "此服务没有可用的普通停机协议，请核对进程后使用强制停止"}
 		}
-	} else if err := child.Stop(); err != nil {
-		return err
 	}
 	sent = true
 	c.services.mu.Lock()
@@ -761,7 +778,12 @@ func (c *Core) stopOwned(ctx context.Context, e *serviceEntry, force bool) error
 		e.status.State = "stopping"
 	}
 	c.services.mu.Unlock()
-	timer := time.NewTimer(15 * time.Second)
+	wait := 15 * time.Second
+	if !force && e.pkg.ID == "redis" && !redisPOSIX(r.program) {
+		// Native Windows Redis may drain BGSAVE workers after SHUTDOWN SAVE.
+		wait = 30 * time.Second
+	}
+	timer := time.NewTimer(wait)
 	defer timer.Stop()
 	select {
 	case <-done:

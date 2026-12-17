@@ -56,7 +56,7 @@ export default function DatabasesPage() {
   const selected = choice ?? (services.some((service) => /^(mysql|mariadb)(@|$)/.test(service.id)) ? "mysql" : services.some((service) => service.id === "postgresql") ? "postgresql" : services.some((service) => service.id === "mongodb") ? "mongodb" : services.some((service) => service.id === "redis") ? "redis" : services.some((service) => service.id === "memcached") ? "memcached" : "mysql");
   const postgres = services.find((service) => service.id === "postgresql");
   return <div className="pb-8">
-    <PageHeader title={t("db.title")} subtitle={t("db.subtitle")} actions={<Button variant="secondary" disabled={locked} onClick={() => { setChoice("mysql"); setImportRequested(true); }}><Import className="h-4 w-4" />{t("dbImport.open")}</Button>} />
+    <PageHeader title={t("db.title")} subtitle={t("db.subtitle")} actions={<Button variant="secondary" disabled={locked} aria-expanded={selected === "mysql" && importRequested} onClick={() => { setChoice("mysql"); setImportRequested(selected !== "mysql" || !importRequested); }}><Import className="h-4 w-4" />{t("dbImport.open")}</Button>} />
     <p className="mb-5 text-xs leading-relaxed text-muted">{t("dbImport.environments")}</p>
     <Tabs value={selected} onValueChange={setChoice}>
       <div className="mb-5">
@@ -257,18 +257,6 @@ function MySqlWorkspace({ onLockChange, importRequested }: { onLockChange: (lock
         <p role="status" className="text-xs text-muted">{ready ? `${t("db.target")}：${targetLabel}` : !version ? t("dbImport.needInstall") : !running ? t("dbImport.needStart") : t("dbImport.needConnect")}</p>
         <div className="flex flex-wrap gap-2">{!version && <Button size="sm" variant="outline" asChild><Link to="/packages?search=mysql">{t("ob.managePackages")}</Link></Button>}<Button size="sm" disabled={!actionReady} onClick={() => setImportOpen(true)}>{t("dbImport.continue")}</Button></div>
       </section>}
-      <div className="mb-5 flex flex-wrap justify-end gap-2">
-            <Button variant="secondary" disabled={!running || workspaceLocked || backupLocked || createOpen || userOpen || rootOpen || importOpen || !!dropTarget} onClick={() => setRootOpen(true)}>
-              <KeyRound className="h-3.5 w-3.5" /> {t("db.rootManage")}
-            </Button>
-            <Button variant="secondary" disabled={!actionReady} onClick={() => setImportOpen(true)}>
-              <Import className="h-3.5 w-3.5" /> {t("dbImport.open")}
-            </Button>
-            <Button disabled={!actionReady} onClick={() => setCreateOpen(true)}>
-              <Plus className="h-3.5 w-3.5" /> {t("db.createDb")}
-            </Button>
-      </div>
-
       <div className="mb-5 flex flex-wrap items-end gap-3">
         <div className="w-full max-w-sm space-y-1.5">
           <Label htmlFor="database-instance">{t("db.chooseInstance")}</Label>
@@ -278,6 +266,14 @@ function MySqlWorkspace({ onLockChange, importRequested }: { onLockChange: (lock
           </Select>
         </div>
         <Button variant="secondary" disabled={!running || locked || dbQuery.isFetching || userQuery.isFetching} onClick={() => invalidate("databases", "db-users")}>{t("db.refresh")}</Button>
+        <div className="ml-auto flex flex-wrap gap-2">
+          <Button variant="secondary" disabled={!running || locked} onClick={() => setRootOpen(true)}>
+            <KeyRound className="h-3.5 w-3.5" /> {t("db.rootManage")}
+          </Button>
+          <Button disabled={!actionReady} onClick={() => setCreateOpen(true)}>
+            <Plus className="h-3.5 w-3.5" /> {t("db.createDb")}
+          </Button>
+        </div>
       </div>
       {serviceQuery.isError ? <p role="alert" className="mb-4 text-sm text-error">{t("db.connectionFailed")} <Button variant="ghost" onClick={() => void serviceQuery.refetch()}>{t("db.retry")}</Button></p> : !databaseServices.length ? <p className="mb-4 text-sm text-muted">{serviceQuery.isFetching ? t("db.loading") : t("db.noInstance")}</p> : null}
       {/* 所选 MySQL / MariaDB 实例 */}
@@ -294,9 +290,9 @@ function MySqlWorkspace({ onLockChange, importRequested }: { onLockChange: (lock
         <DbBackupCard key={selected} version={version} engine={engine} targetLabel={targetLabel} ready={backupReady} databases={dbs.filter((db) => !systemDbs.has(db.name.toLowerCase())).map((db) => db.name)} onLockChange={setBackupLocked} />
       </section>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+      <div className="workspace-split">
         {/* 数据库列表 */}
-        <Card className="lg:col-span-2">
+        <Card className="min-w-0">
           <CardHeader className="flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <CardTitle className="flex items-center gap-2 text-[13px]">
               <Database className="h-3.5 w-3.5 text-primary" /> {t("db.databases")}

@@ -50,6 +50,9 @@ func defaultMySQLConfig(r *resolvedService) (string, error) {
 
 func defaultRedisConfig(r *resolvedService) (string, error) {
 	value := filepath.ToSlash(DisplayPath(r.data))
+	if nativeRedisRelativeDir(r) {
+		value = "."
+	}
 	if strings.ContainsAny(value, "\r\n\x00") {
 		return "", invalid("Redis 数据目录中包含无效的控制字符")
 	}

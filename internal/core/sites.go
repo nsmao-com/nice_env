@@ -68,10 +68,16 @@ func (c *Core) siteOptions(ctx context.Context, site Site, hash string, createCe
 	if site.Runtime.WebServer == "apache" {
 		key = "apacheHttps"
 		options.https = 8443
+		if profile == "safe" {
+			options.https = 8444
+		}
 	}
 	if site.Runtime.WebServer == "caddy" {
 		key = "caddyHttps"
-		options.https = 8443
+		options.https = 8445
+		if profile == "safe" {
+			options.https = 28443
+		}
 	}
 	if raw, ok, err := c.Store.setting(ctx, "portOverride."+key); err != nil {
 		return options, err
@@ -138,19 +144,23 @@ fastcgi_param SERVER_NAME $server_name;
 fastcgi_param REDIRECT_STATUS 200;
 `
 
+func (c *Core) renderSite(site Site, options siteConfigOptions) (string, error) {
+	switch site.Runtime.WebServer {
+	case "apache":
+		return c.renderApacheSite(site, options)
+	case "caddy":
+		return c.renderCaddySite(site, options)
+	default:
+		return c.renderNginxSite(site, options)
+	}
+}
+
 func (c *Core) prepareSiteFiles(ctx context.Context, journal *siteFileJournal, site Site, previous *Site, enabled bool, hash string) error {
 	options, err := c.siteOptions(ctx, site, hash, true)
 	if err != nil {
 		return err
 	}
-	var content string
-	if site.Runtime.WebServer == "apache" {
-		content, err = c.renderApacheSite(site, options)
-	} else if site.Runtime.WebServer == "caddy" {
-		content, err = c.renderCaddySite(site, options)
-	} else {
-		content, err = c.renderNginxSite(site, options)
-	}
+	content, err := c.renderSite(site, options)
 	if err != nil {
 		return err
 	}

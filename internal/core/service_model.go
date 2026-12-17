@@ -340,8 +340,8 @@ func (plan servicePortPreferences) port(id string, p Package) (int, error) {
 		return assigned, nil
 	}
 	profile := plan.settings["portProfile"]
-	standard := map[string]int{"nginx": 80, "apache": 8080, "mysql": 3306, "redis": 6379, "postgresql": 5432, "mongodb": 27017}
-	safe := map[string]int{"nginx": 8080, "apache": 8180, "mysql": 23306, "redis": 26379, "postgresql": 25432, "mongodb": 28017}
+	standard := map[string]int{"nginx": 80, "apache": 8080, "caddy": 8080, "mysql": 3306, "redis": 6379, "postgresql": 5432, "mongodb": 27017}
+	safe := map[string]int{"nginx": 8080, "apache": 8180, "caddy": 28080, "mysql": 23306, "redis": 26379, "postgresql": 25432, "mongodb": 28017}
 	if profile == "safe" {
 		if port, ok := safe[p.ID]; ok {
 			return port, nil

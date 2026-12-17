@@ -45,6 +45,12 @@ func extensionName(text string) string {
 func isZend(name string) bool {
 	return name == "xdebug" || name == "opcache" || strings.HasPrefix(name, "ioncube_loader") || name == "uploadprogress"
 }
+func phpModuleForExtension(name string) string {
+	if name == "gd2" {
+		return "gd"
+	}
+	return name
+}
 func phpEnabled(text string) map[string]bool {
 	result := map[string]bool{}
 	for _, line := range strings.Split(text, "\n") {
@@ -157,10 +163,7 @@ func (c *Core) phpExtensionView(ctx context.Context, version string) (map[string
 		if builtin[name] {
 			continue
 		}
-		module := name
-		if name == "gd2" {
-			module = "gd"
-		}
+		module := phpModuleForExtension(name)
 		missing := []string{}
 		for _, dep := range phpDeps[name] {
 			if !loaded[dep] {
@@ -355,10 +358,7 @@ func (c *Core) setPHPExtension(ctx context.Context, data json.RawMessage) (any, 
 		return nil, err
 	}
 	loaded, output, probeErr := phpModules(ctx, r, t.path)
-	module := in.Name
-	if module == "gd2" {
-		module = "gd"
-	}
+	module := phpModuleForExtension(in.Name)
 	if probeErr != nil || in.Enabled && !loaded[module] {
 		rollbackErr := c.writeConfig(ctx, t, before, &text)
 		detail := output

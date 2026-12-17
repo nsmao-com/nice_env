@@ -21,6 +21,7 @@ type resolvedService struct {
 	ports                        []int
 	freshDatabase                bool
 	siteConfigs                  map[string]string
+	nginxPIDFile                 Path
 	minio                        *minioSettings
 	qdrant                       *qdrantSettings
 	removeEnvironment            []string

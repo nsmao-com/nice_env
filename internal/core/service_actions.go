@@ -22,6 +22,16 @@ type serviceRequest struct {
 	Revision        string  `json:"revision"`
 }
 
+func (c *Core) requestedService(in serviceRequest) (*serviceEntry, error) {
+	if in.ExpectedVersion == nil {
+		return c.serviceEntry(in.ID, "")
+	}
+	if *in.ExpectedVersion == "" {
+		return nil, invalid("预期版本不能为空")
+	}
+	return c.serviceEntry(in.ID, *in.ExpectedVersion)
+}
+
 func (c *Core) registerServices() {
 	c.handle("list_service_status", func(context.Context, json.RawMessage) (any, error) { return c.serviceStatuses(), nil })
 	c.handle("set_service_auto_start", c.setServiceAutoStart)
@@ -64,7 +74,7 @@ func (c *Core) registerServices() {
 			return nil, serviceBusy()
 		}
 		defer c.services.lifecycle.Unlock()
-		e, err := c.serviceEntry(in.ID, "")
+		e, err := c.requestedService(in)
 		if err != nil {
 			return nil, err
 		}
@@ -147,18 +157,11 @@ func (c *Core) serviceAction(ctx context.Context, data json.RawMessage, action s
 	if err != nil {
 		return nil, err
 	}
-	if in.ExpectedVersion != nil && *in.ExpectedVersion == "" {
-		return nil, invalid("预期版本不能为空")
-	}
 	if !c.services.lifecycle.TryLock() {
 		return nil, serviceBusy()
 	}
 	defer c.services.lifecycle.Unlock()
-	expected := ""
-	if in.ExpectedVersion != nil {
-		expected = *in.ExpectedVersion
-	}
-	e, err := c.serviceEntry(in.ID, expected)
+	e, err := c.requestedService(in)
 	if err != nil {
 		return nil, err
 	}
@@ -749,12 +752,11 @@ func (c *Core) stopOwned(ctx context.Context, e *serviceEntry, force bool) error
 			if err := child.Stop(); err != nil {
 				return err
 			}
-		} else if len(r.stopArgs) > 0 {
-			if e.pkg.ID == "nginx" {
-				if err := c.verifyNginxStop(e, r); err != nil {
-					return err
-				}
+		} else if e.pkg.ID == "nginx" {
+			if err := c.quitNginx(ctx, e, r); err != nil {
+				return err
 			}
+		} else if len(r.stopArgs) > 0 {
 			out := process.NewLimitedBuffer(8192)
 			stopCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 			stopper, err := process.Start(stopCtx, process.Spec{Program: r.program, Args: r.stopArgs, Directory: r.cwd, Environment: r.env, Stdout: out, Stderr: out})

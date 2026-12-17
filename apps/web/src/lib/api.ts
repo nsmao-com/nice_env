@@ -102,14 +102,14 @@ export const serviceWebUrl = (id: string) =>
   safe(invoke<string>("service_web_url", { id }));
 export const repairServiceWebUi = (id: string, version: string) =>
   safe(invoke<string>("repair_service_web_ui", { id, version }));
-export const diagnoseService = (id: string) =>
-  safe(invoke<ServiceDiagnosticReport>("diagnose_service", { id }));
+export const diagnoseService = (id: string, expectedVersion?: string) =>
+  safe(invoke<ServiceDiagnosticReport>("diagnose_service", { id, expectedVersion }));
 export const startService = (id: string, expectedVersion?: string) =>
   safe(invoke<boolean>("start_service", { id, expectedVersion }));
 export const stopService = (id: string, expectedVersion?: string) =>
   safe(invoke<boolean>("stop_service", { id, expectedVersion }));
-export const serviceStopPreview = (id: string) => safe(invoke<ServiceStopPreview>("service_stop_preview", { id }));
-export const forceStopService = (id: string, revision: string) => safe(invoke<boolean>("force_stop_service", { id, revision }));
+export const serviceStopPreview = (id: string, expectedVersion?: string) => safe(invoke<ServiceStopPreview>("service_stop_preview", { id, expectedVersion }));
+export const forceStopService = (id: string, revision: string, expectedVersion?: string) => safe(invoke<boolean>("force_stop_service", { id, revision, expectedVersion }));
 export const restartService = (id: string, expectedVersion?: string) =>
   safe(invoke<boolean>("restart_service", { id, expectedVersion }));
 export const sftpgoConfigDirectories = () =>
@@ -576,7 +576,7 @@ export const configBackups = (kind?: string) => safe(invoke<ConfigBackup[]>("con
 export const configRollback = (name: string, kind?: string, expectedContent?: string, preview?: Pick<BackupPreview, "targetPath" | "revision">) =>
   safe(invoke<boolean>("config_rollback", { name, kind, expectedContent, expectedPath: preview?.targetPath, revision: preview?.revision }));
 export const configApply = (kind: string, expectedPath: string, expectedContent: string, serviceId: string, revision: string, restart: boolean) =>
-  safe(invoke<boolean>("config_apply", { kind, expectedPath, expectedContent, serviceId, revision, restart }));
+  safe(invoke<boolean>("config_apply", { kind, expectedPath, expectedContent, serviceId, revision, start: !restart, restart }));
 
 /* 证书体检 */
 export const certHealth = () => safe(invoke<CertReport>("cert_health"));

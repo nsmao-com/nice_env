@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -89,7 +90,6 @@ func (c *Core) healthCheck(ctx context.Context) (healthReport, error) {
 	}
 	defer c.healthChecks.Unlock()
 	// Keep the snapshot stable against mutations without blocking other readers.
-	// PHP's first-use configuration is serialized separately by phpTarget.
 	if !c.services.lifecycle.TryRLock() {
 		return r, &AppError{Code: "HEALTH_BUSY", Message: "正在体检或调整服务，请稍后重新检查"}
 	}
@@ -226,23 +226,65 @@ func (c *Core) healthCheck(ctx context.Context) (healthReport, error) {
 		if p["id"] != "php" {
 			continue
 		}
-		version := p["version"].(string)
-		id := "php-extensions-" + version
-		view, err := c.phpExtensionView(ctx, version)
-		if err != nil {
-			r.unavailable(id, "PHP "+version+" 扩展", "/packages", err)
-			continue
-		}
-		for _, ext := range view["extensions"].([]phpExtension) {
-			if ext.Enabled && (!ext.Loaded || len(ext.MissingDeps) > 0) {
-				r.issue(id+"-"+ext.Name, "warn", "PHP "+version+" 扩展 "+ext.Name+" 未正常加载", ext.Hint+"；缺少依赖："+strings.Join(ext.MissingDeps, ", "), "/packages")
-			}
-		}
-		r.coverage(id, "PHP "+version+" 扩展", "checked", "使用所选版本 CLI 核对实际加载模块；不代表站点进程已重载")
+		c.healthPHPExtensions(ctx, &r, p["version"].(string))
 	}
 	r.coverage("application-probes", "配置语法与业务连通性", "skipped", "本次未运行原生配置校验、HTTP、数据库登录或 UDP；请使用服务诊断检查配置")
 	r.finish(len(installed) == 0)
 	return r, nil
+}
+
+// A health check must not initialise php.ini. One CLI probe is sufficient:
+// compare configured extensions (including missing DLLs) with loaded modules.
+func (c *Core) healthPHPExtensions(ctx context.Context, report *healthReport, version string) {
+	id, label := "php-extensions-"+version, "PHP "+version+" 扩展"
+	e, err := c.serviceEntry("php@"+version, version)
+	if err != nil {
+		report.unavailable(id, label, "/packages", err)
+		return
+	}
+	r, err := c.resolveService(ctx, e)
+	if err != nil {
+		report.unavailable(id, label, "/packages", err)
+		return
+	}
+	ini := filepath.Join(r.etc, "php.ini")
+	text, err := readConfigText(ini)
+	if os.IsNotExist(err) {
+		report.coverage(id, label, "skipped", "尚未生成 php.ini，未执行扩展检查")
+		return
+	}
+	if err != nil {
+		report.unavailable(id, label, "/packages", err)
+		return
+	}
+	loaded, _, err := phpModules(ctx, r, ini)
+	if err != nil {
+		report.unavailable(id, label, "/packages", err)
+		return
+	}
+	enabled := phpEnabled(text)
+	names := make([]string, 0, len(enabled))
+	for name := range enabled {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		var missing []string
+		for _, dep := range phpDeps[name] {
+			if !loaded[dep] {
+				missing = append(missing, dep)
+			}
+		}
+		if loaded[phpModuleForExtension(name)] && len(missing) == 0 {
+			continue
+		}
+		detail := "php.ini 已启用，但 PHP 未加载对应模块。请检查扩展目录、文件及版本兼容性。"
+		if len(missing) > 0 {
+			detail = "缺少依赖：" + strings.Join(missing, ", ")
+		}
+		report.issue(id+"-"+name, "warn", label+" "+name+" 未正常加载", detail, "/configuration?service="+url.QueryEscape("php@"+version))
+	}
+	report.coverage(id, label, "checked", "使用所选版本 CLI 核对 php.ini 启用的扩展；不代表站点进程已重载")
 }
 func healthProbeDirectory(dir string) error {
 	file, err := os.CreateTemp(dir, ".health-probe-")
@@ -359,12 +401,12 @@ func (c *Core) healthPorts(ctx context.Context, r *healthReport) {
 			for pid := range owners {
 				owned := false
 				var err error
-				if target.child != nil {
+				if target.child != nil && pid > 0 {
 					owned, err = target.child.OwnsPID(pid)
 				}
-				if err != nil || pid == 0 {
+				if err != nil || pid <= 0 {
 					unavailable = true
-					r.issue(fmt.Sprintf("port-unknown-%d-%d", port, pid), "warn", "无法确认端口归属", fmt.Sprintf("%s :%d PID %d", target.status.Label, port, pid), "/network")
+					r.issue(fmt.Sprintf("port-unknown-%s-%d-%d", target.status.ID, port, pid), "warn", "无法确认端口归属", fmt.Sprintf("%s :%d PID %d", target.status.Label, port, pid), "/network")
 				} else if !owned {
 					r.issue(fmt.Sprintf("port-conflict-%s-%d-%d", target.status.ID, port, pid), "warn", target.status.Label+" 端口被其他进程占用", fmt.Sprintf(":%d PID %d", port, pid), "/network")
 				}

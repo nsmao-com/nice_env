@@ -75,7 +75,7 @@ type configCheck struct {
 }
 
 func (c *Core) checkConfig(ctx context.Context, t configTarget) configCheck {
-	r := configCheck{Kind: t.key, Name: t.spec.label + " " + t.version, Path: Path(t.path), Method: "readability", Status: "warning", CheckedAt: time.Now().Unix()}
+	r := configCheck{Kind: t.key, Name: t.spec.label + " " + t.version, Path: Path(t.path), Method: "readability", Status: "fail", CheckedAt: time.Now().Unix()}
 	content, err := readConfigText(t.path)
 	if os.IsNotExist(err) {
 		r.Status = "skipped"
@@ -83,39 +83,60 @@ func (c *Core) checkConfig(ctx context.Context, t configTarget) configCheck {
 		return r
 	}
 	if err != nil {
-		r.Status = "fail"
-		r.Detail = err.Error()
+		r.Detail = redactDiagnostic(err.Error())
 		return r
 	}
-	validation, err := c.validateConfig(ctx, t, content)
-	if err != nil {
-		r.Status = "fail"
-		r.Detail = err.Error()
-		return r
-	}
-	r.Detail = redactDiagnostic(strings.Join(validation.Messages, "\n"))
 	if t.spec.native() {
 		r.Method = "native"
-		r.OK = validation.OK
-		if r.OK {
-			r.Status = "ok"
-		} else {
-			r.Status = "fail"
-		}
-	} else {
-		r.Detail = "已读取配置；" + r.Detail
-		if !validation.OK && len(validation.Issues) > 0 && validation.Issues[0].Severity == "error" {
-			r.Status = "fail"
+	}
+	validation, repaired, err := c.validateConfigDraft(ctx, t, content)
+	if err != nil {
+		r.Detail = redactDiagnostic(err.Error())
+		return r
+	}
+	if repaired != content {
+		// The corrected draft passes nginx -t, but this read-only check must
+		// not imply that the on-disk configuration has already been repaired.
+		r.Status = "warning"
+		r.Detail = "当前磁盘配置未通过校验，修正受管的 Nginx 引用后已通过。请启动或重启 Nginx 以保存修复。"
+		return r
+	}
+	r.OK = validation.OK
+	if r.OK {
+		r.Status = "ok"
+		if len(validation.Issues) > 0 {
+			r.Status = "warning"
 		}
 	}
+	// Show errors before warnings, keeping the report bounded even for a large file.
+	details := []string{}
+	for _, severity := range []string{"error", "warning"} {
+		for _, issue := range validation.Issues {
+			if len(details) >= 10 {
+				break
+			}
+			if issue.Severity != severity {
+				continue
+			}
+			message := issue.Message
+			if issue.Line > 0 {
+				message = fmt.Sprintf("第 %d 行：%s", issue.Line, message)
+			}
+			details = append(details, message)
+		}
+	}
+	if remaining := len(validation.Issues) - len(details); remaining > 0 {
+		details = append(details, fmt.Sprintf("另有 %d 项，请在编辑器中查看", remaining))
+	}
+	r.Detail = redactDiagnostic(strings.Join(append(details, validation.Messages...), "\n"))
 	return r
 }
-func (c *Core) diagnoseService(ctx context.Context, id string) (any, error) {
+func (c *Core) diagnoseService(ctx context.Context, in serviceRequest) (any, error) {
 	if !c.services.lifecycle.TryLock() {
 		return nil, serviceBusy()
 	}
 	defer c.services.lifecycle.Unlock()
-	e, err := c.serviceEntry(id, "")
+	e, err := c.requestedService(in)
 	if err != nil {
 		return nil, err
 	}
@@ -135,6 +156,9 @@ func (c *Core) diagnoseService(ctx context.Context, id string) (any, error) {
 	if status.LastError != nil {
 		state = "error"
 		detail = status.LastError.Message
+		if status.LastError.Detail != "" {
+			detail += "\n" + status.LastError.Detail
+		}
 	}
 	checks = append(checks, serviceCheck{ID: "status", State: state, Method: "process", Detail: detail, Lines: []string{}})
 	portCheck := serviceCheck{ID: "port", State: "ok", Method: "tcp", Lines: []string{}}
@@ -149,22 +173,30 @@ func (c *Core) diagnoseService(ctx context.Context, id string) (any, error) {
 		portCheck.Detail = "无法读取 TCP 监听归属"
 	} else {
 		for _, port := range ports {
-			found := false
+			seen := map[int32]bool{}
 			for _, conn := range connections {
-				if conn.Status != "LISTEN" || int(conn.Laddr.Port) != port {
+				if conn.Status != "LISTEN" || int(conn.Laddr.Port) != port || seen[conn.Pid] {
 					continue
 				}
-				found = true
+				seen[conn.Pid] = true
 				owned := false
-				if child != nil {
-					owned, _ = child.OwnsPID(int(conn.Pid))
+				var ownerErr error
+				if child != nil && conn.Pid > 0 {
+					owned, ownerErr = child.OwnsPID(int(conn.Pid))
+				}
+				if conn.Pid <= 0 || ownerErr != nil {
+					portCheck.Lines = append(portCheck.Lines, fmt.Sprintf(":%d 无法确认监听进程归属", port))
+					if portCheck.State == "ok" {
+						portCheck.State = "unavailable"
+					}
+					continue
 				}
 				portCheck.Lines = append(portCheck.Lines, fmt.Sprintf(":%d PID %d 受管=%t", port, conn.Pid, owned))
 				if !owned && portCheck.State != "error" {
 					portCheck.State = "warning"
 				}
 			}
-			if !found {
+			if len(seen) == 0 {
 				portCheck.Lines = append(portCheck.Lines, fmt.Sprintf(":%d 未监听", port))
 				if child != nil {
 					portCheck.State = "error"
@@ -181,7 +213,7 @@ func (c *Core) diagnoseService(ctx context.Context, id string) (any, error) {
 		config.Detail = err.Error()
 	} else {
 		for _, t := range targets {
-			if t.spec.pkg == e.pkg.ID && t.version == e.pkg.Version {
+			if t.spec.pkg == e.pkg.ID && canonicalVersion(t.version) == canonicalVersion(e.pkg.Version) {
 				result := c.checkConfig(ctx, t)
 				config.Method = result.Method
 				config.Detail = result.Detail
@@ -219,13 +251,11 @@ func (c *Core) registerDiagnostics() {
 	c.registerDiagnosticsBundle()
 	c.handle("health_check", func(ctx context.Context, _ json.RawMessage) (any, error) { return c.healthCheck(ctx) })
 	c.handle("diagnose_service", func(ctx context.Context, data json.RawMessage) (any, error) {
-		in, err := decode[struct {
-			ID string `json:"id"`
-		}](data)
+		in, err := decode[serviceRequest](data)
 		if err != nil {
 			return nil, err
 		}
-		return c.diagnoseService(ctx, in.ID)
+		return c.diagnoseService(ctx, in)
 	})
 	c.handle("diagnose_port", func(ctx context.Context, data json.RawMessage) (any, error) {
 		in, err := decode[struct {
@@ -251,15 +281,25 @@ func (c *Core) registerDiagnostics() {
 		if err != nil {
 			return nil, err
 		}
-		out := []configCheck{}
-		for _, t := range targets {
-			selected := len(in.Only) == 0
-			for _, key := range in.Only {
+		selected := map[string]bool{}
+		if in.Only != nil && len(in.Only) == 0 {
+			return nil, invalid("请选择需要检查的配置")
+		}
+		for _, key := range in.Only {
+			matched := false
+			for _, t := range targets {
 				if key == t.key || key == t.spec.kind || key == t.spec.pkg {
-					selected = true
+					selected[t.key] = true
+					matched = true
 				}
 			}
-			if selected {
+			if !matched {
+				return nil, &AppError{Code: "CONFIG_CHECK_TARGET_CHANGED", Message: "检查目标已变更，请重新执行完整配置体检"}
+			}
+		}
+		out := []configCheck{}
+		for _, t := range targets {
+			if in.Only == nil || selected[t.key] {
 				out = append(out, c.checkConfig(ctx, t))
 			}
 		}

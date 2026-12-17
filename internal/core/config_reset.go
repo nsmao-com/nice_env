@@ -94,7 +94,7 @@ func (c *Core) previewConfigReset(ctx context.Context, kind string) (configReset
 		r.etc = filepath.Dir(target.path)
 		content, err = defaultNginxConfig(r)
 		if err == nil {
-			content, err = c.completeNginxPools(content)
+			content, err = c.nginxRuntimeConfig(ctx, content, r.program, r.port)
 		}
 	case "apache":
 		content, err = c.renderApacheConfig(ctx, e, r, true)
@@ -158,6 +158,15 @@ func (c *Core) registerConfigReset() {
 		}
 		if in.Revision == "" || in.Revision != preview.Revision {
 			return nil, &AppError{Code: "CONFIG_CONFLICT", Message: "配置或服务设置已变化，请重新预览后重置"}
+		}
+		if target.spec.native() {
+			validation, err := c.validateConfig(ctx, target, preview.Content)
+			if err != nil {
+				return nil, err
+			}
+			if !validation.OK {
+				return nil, &AppError{Code: "CONFIG_INVALID", Message: "默认配置校验失败，未重置", Detail: strings.Join(validation.Messages, "\n")}
+			}
 		}
 		if err = c.writeConfigExpected(ctx, target, preview.Content, current, current == nil); err != nil {
 			return nil, err

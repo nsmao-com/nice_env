@@ -174,15 +174,154 @@ type networkEdit struct {
 	text       string
 }
 
-func networkNginxFallback(text string, enabled bool) string {
+type sitePortTarget struct {
+	site    Site
+	options siteConfigOptions
+}
+
+func sitePortPackage(pkg string) bool {
+	return pkg == "nginx" || pkg == "apache" || pkg == "caddy" || pkg == "php" || strings.HasPrefix(pkg, "php@")
+}
+
+func (c *Core) sitePortPlan(ctx context.Context, pkg string) (map[string]sitePortTarget, error) {
+	if pkg != "" && !sitePortPackage(pkg) {
+		return nil, nil
+	}
+	sites, err := c.sites(ctx)
+	if err != nil {
+		return nil, err
+	}
+	plan := map[string]sitePortTarget{}
+	web := map[string]siteConfigOptions{}
+	for _, site := range sites {
+		server := site.Runtime.WebServer
+		phpID := ""
+		if server != "nginx" && site.Runtime.Kind == "php" && site.Runtime.PHPVersion != nil {
+			phpID = "php@" + *site.Runtime.PHPVersion
+		}
+		if pkg != "" && pkg != server && pkg != phpID && !(pkg == "php" && phpID != "") {
+			continue
+		}
+		if !siteIdentifier.MatchString(site.ID) || (server != "nginx" && server != "apache" && server != "caddy") {
+			return nil, invalid("站点标识或 Web 服务无效")
+		}
+		options, ok := web[server]
+		if !ok {
+			c.services.mu.RLock()
+			entry := c.services.entries[server]
+			running := entry != nil && entry.child != nil
+			c.services.mu.RUnlock()
+			if entry == nil {
+				continue
+			}
+			if running {
+				return nil, invalid("请先停止使用此 PHP 池的 Web 服务再更改端口")
+			}
+			options, err = c.siteOptions(ctx, Site{Runtime: siteRuntime{WebServer: server}}, "", false)
+			if err != nil {
+				return nil, err
+			}
+			web[server] = options
+		}
+		if phpID != "" {
+			c.services.mu.RLock()
+			if php := c.services.entries[phpID]; php != nil {
+				options.php = php.status.Port
+			}
+			c.services.mu.RUnlock()
+		}
+		plan[site.ID] = sitePortTarget{site, options}
+	}
+	return plan, nil
+}
+
+func (c *Core) updateSitePorts(ctx context.Context, journal *siteFileJournal, pkg string, before map[string]sitePortTarget) error {
+	after, err := c.sitePortPlan(ctx, pkg)
+	if err != nil {
+		return err
+	}
+	for id, old := range before {
+		next, ok := after[id]
+		if !ok {
+			return invalid("站点对应的服务已变化，请刷新后重试")
+		}
+		site := old.site
+		if !site.HTTPS {
+			old.options.https = next.options.https
+		} else if next.options.http == next.options.https {
+			return invalid("HTTP 和 HTTPS 不能使用相同端口")
+		}
+		if old.options == next.options {
+			continue
+		}
+		// Compare two renders to identify only generated listener, redirect and
+		// FastCGI lines. Never write either synthetic config over a real site.
+		original, err := c.renderSite(site, old.options)
+		if err != nil {
+			return err
+		}
+		updated, err := c.renderSite(site, next.options)
+		if err != nil {
+			return err
+		}
+		from, to := strings.Split(original, "\n"), strings.Split(updated, "\n")
+		if len(from) != len(to) {
+			return invalid("站点配置结构变化，请重新保存站点")
+		}
+		dir := filepath.Join(c.Home, "etc", site.Runtime.WebServer, "sites")
+		if err = managedDirectory(c.Home, dir); err != nil {
+			return err
+		}
+		for _, suffix := range []string{".conf", ".conf.disabled"} {
+			path := filepath.Join(dir, id+suffix)
+			text, err := readConfigText(path)
+			if os.IsNotExist(err) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			lines := strings.Split(text, "\n")
+			positions := map[string]int{}
+			for i, line := range lines {
+				key := strings.TrimSuffix(line, "\r")
+				if _, found := positions[key]; found {
+					positions[key] = -1
+				} else {
+					positions[key] = i
+				}
+			}
+			for i, line := range from {
+				if line == to[i] {
+					continue
+				}
+				pos, found := positions[line]
+				if _, managed := positions["# NiceEnv site: "+id]; !managed || !found || pos < 0 {
+					return invalid(fmt.Sprintf("站点 %s 端口配置已手动修改或过期，请重新保存站点后再调整端口", site.Name))
+				}
+				lines[pos] = to[i] + strings.TrimPrefix(lines[pos], line)
+			}
+			if err = journal.add(path, []byte(strings.Join(lines, "\n")), true); err != nil {
+				return err
+			}
+			if string(journal.files[len(journal.files)-1].before) != text {
+				return envChanged()
+			}
+		}
+	}
+	return journal.apply(ctx)
+}
+
+var nginxFallback = regexp.MustCompile(`(?m)^([ \t]*server \{ listen )(?:127\.0\.0\.1|0\.0\.0\.0):[0-9]+(; server_name localhost; location / \{ return 200 'NiceEnv'; \} \}[ \t]*\r?)$`)
+
+func networkNginxFallback(text string, enabled bool, port int) string {
 	// A loopback fallback takes precedence over wildcard virtual hosts for
 	// local requests. Change only the exact generated fallback block.
-	pattern := regexp.MustCompile(`(server \{ listen )(127\.0\.0\.1|0\.0\.0\.0)(:[0-9]+; server_name localhost; location / \{ return 200 'NiceEnv'; \} \})`)
 	address := "127.0.0.1"
 	if enabled {
 		address = "0.0.0.0"
 	}
-	return pattern.ReplaceAllString(text, "${1}"+address+"${3}")
+	return nginxFallback.ReplaceAllString(text, fmt.Sprintf("${1}%s:%d${2}", address, port))
 }
 
 func applyNetworkEdits(text string, edits []networkEdit) string {
@@ -452,7 +591,7 @@ func (c *Core) applySiteNetwork(ctx context.Context, data json.RawMessage) (any,
 	if err == nil {
 		next := mainText
 		if in.Server == "nginx" {
-			next = networkNginxFallback(mainText, *in.Enabled)
+			next = networkNginxFallback(mainText, *in.Enabled, options.http)
 		}
 		if in.Server == "apache" {
 			pattern := regexp.MustCompile(`(?m)^(Listen[ \t]+)(127\.0\.0\.1|0\.0\.0\.0)(:[0-9]+(?:[ \t]+https)?[ \t]*\r?)$`)

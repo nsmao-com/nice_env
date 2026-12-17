@@ -47,9 +47,10 @@ type configIssue struct {
 	Message  string `json:"message"`
 }
 type configValidation struct {
-	OK       bool          `json:"ok"`
-	Messages []string      `json:"messages"`
-	Issues   []configIssue `json:"issues"`
+	OK           bool          `json:"ok"`
+	Messages     []string      `json:"messages"`
+	Issues       []configIssue `json:"issues"`
+	SavedContent *string       `json:"savedContent,omitempty"`
 }
 
 func (c *Core) configTargets(ctx context.Context) ([]configTarget, error) {
@@ -182,16 +183,26 @@ func (c *Core) registerConfigs() {
 			} else if !os.IsNotExist(err) {
 				return nil, err
 			}
-			var used any
+			var registered, used any
 			for _, status := range statuses {
 				base, _, _ := strings.Cut(status.ID, "@")
-				if base == target.spec.pkg && status.Version == target.version && len(status.PIDs) > 0 {
-					used = status.ID
-					break
+				if base != target.spec.pkg || canonicalVersion(status.Version) != canonicalVersion(target.version) {
+					continue
 				}
+				registered = status.ID
+				if len(status.PIDs) > 0 {
+					used = status.ID
+				}
+				break
 			}
 			native := target.spec.native() && target.program != ""
-			out = append(out, map[string]any{"kind": target.key, "label": target.spec.label + " " + target.version, "description": "保存前检查内容并备份原文件；已运行服务需要重新加载配置。", "path": Path(target.path), "exists": exists, "sizeBytes": size, "language": target.spec.language, "validated": native, "usedByService": used, "requiresPackage": target.spec.pkg, "resettable": configResettable(target.spec.pkg)})
+			out = append(out, map[string]any{
+				"kind": target.key, "label": target.spec.label + " " + target.version,
+				"description": "保存前检查内容并备份原文件；已运行服务需要重新加载配置。",
+				"path":        Path(target.path), "exists": exists, "sizeBytes": size, "language": target.spec.language,
+				"validated": native, "serviceId": registered, "usedByService": used,
+				"requiresPackage": target.spec.pkg, "resettable": registered != nil && configResettable(target.spec.pkg),
+			})
 		}
 		return out, nil
 	})
@@ -224,7 +235,8 @@ func (c *Core) registerConfigs() {
 		if err != nil {
 			return nil, err
 		}
-		return c.validateConfig(ctx, target, in.Content)
+		validation, _, err := c.validateConfigDraft(ctx, target, in.Content)
+		return validation, err
 	})
 	c.handle("config_save", func(ctx context.Context, data json.RawMessage) (any, error) {
 		in, err := decode[struct {
@@ -244,14 +256,17 @@ func (c *Core) registerConfigs() {
 		if err != nil {
 			return nil, err
 		}
-		validation, err := c.validateConfig(ctx, target, in.Content)
+		validation, content, err := c.validateConfigDraft(ctx, target, in.Content)
 		if err != nil {
 			return nil, err
 		}
 		if !validation.OK && !in.Force {
 			return nil, &AppError{Code: "CONFIG_INVALID", Message: "配置校验未通过，未写入", Detail: strings.Join(validation.Messages, "\n")}
 		}
-		return validation, c.writeConfig(ctx, target, in.Content, in.ExpectedContent)
+		if content != in.Content {
+			validation.SavedContent = &content
+		}
+		return validation, c.writeConfig(ctx, target, content, in.ExpectedContent)
 	})
 	c.handle("config_backups", func(ctx context.Context, data json.RawMessage) (any, error) {
 		in, err := decode[struct {
@@ -275,6 +290,26 @@ func (c *Core) registerConfigs() {
 	c.handle("config_apply", c.applyConfig)
 }
 
+// A draft can predate an installed runtime or PHP pool. Retry an invalid
+// draft with the managed directives repaired, but never normalize a valid
+// custom config or replace the native diagnostics if repair also fails.
+func (c *Core) validateConfigDraft(ctx context.Context, target configTarget, content string) (configValidation, string, error) {
+	result, err := c.validateConfig(ctx, target, content)
+	if err != nil || result.OK || target.spec.pkg != "nginx" {
+		return result, content, err
+	}
+	updated, repairErr := c.completeNginxConfig(content, target.program)
+	if repairErr != nil || updated == content {
+		return result, content, nil
+	}
+	repaired, err := c.validateConfig(ctx, target, updated)
+	if err != nil || !repaired.OK {
+		return result, content, err
+	}
+	repaired.Issues = append(repaired.Issues, configIssue{Severity: "warning", Message: "受管的 Nginx 引用需要更新，保存或启动时会自动修正。"})
+	return repaired, updated, nil
+}
+
 func (c *Core) applyConfig(ctx context.Context, data json.RawMessage) (any, error) {
 	in, err := decode[struct {
 		Kind            string `json:"kind"`
@@ -282,6 +317,7 @@ func (c *Core) applyConfig(ctx context.Context, data json.RawMessage) (any, erro
 		ExpectedContent string `json:"expectedContent"`
 		ServiceID       string `json:"serviceId"`
 		Revision        string `json:"revision"`
+		Start           bool   `json:"start"`
 		Restart         bool   `json:"restart"`
 	}](data)
 	if err != nil {
@@ -310,10 +346,24 @@ func (c *Core) applyConfig(ctx context.Context, data json.RawMessage) (any, erro
 		return nil, err
 	}
 	c.services.mu.RLock()
-	valid := e.pkg.ID == target.spec.pkg && e.revision == in.Revision && in.Revision != "" && e.child != nil && e.status.State == "running"
+	valid := e.pkg.ID == target.spec.pkg && e.revision == in.Revision && in.Revision != ""
+	port := e.status.Port
+	if in.Start {
+		// A reload request must never implicitly start a stopped service.
+		valid = valid && !in.Restart && e.child == nil && len(e.status.PIDs) == 0 && (e.status.State == "stopped" || e.status.State == "error")
+	} else {
+		valid = valid && e.child != nil && e.status.State == "running"
+	}
 	c.services.mu.RUnlock()
 	if !valid {
 		return nil, &AppError{Code: "SERVICE_TARGET_CHANGED", Message: "配置对应的运行实例已变化，请重新确认"}
+	}
+	// Preflight the same managed PHP pools and listener that startup will use.
+	if target.spec.pkg == "nginx" {
+		current, err = c.nginxRuntimeConfig(ctx, current, target.program, port)
+		if err != nil {
+			return nil, err
+		}
 	}
 	validation, err := c.validateConfig(ctx, target, current)
 	if err != nil {
@@ -321,6 +371,9 @@ func (c *Core) applyConfig(ctx context.Context, data json.RawMessage) (any, erro
 	}
 	if !validation.OK {
 		return nil, &AppError{Code: "CONFIG_INVALID", Message: "配置校验失败，未应用", Detail: strings.Join(validation.Messages, "\n")}
+	}
+	if in.Start {
+		return true, c.startService(ctx, e)
 	}
 	if in.Restart {
 		if err = c.stopOwned(ctx, e, false); err != nil {
@@ -415,6 +468,14 @@ func (c *Core) validateConfig(ctx context.Context, target configTarget, content 
 	if err := managedDirectory(c.Home, filepath.Dir(target.path)); err != nil {
 		return result, err
 	}
+	if target.spec.pkg == "nginx" {
+		// nginx -t opens the configured log even before the first service start.
+		for _, dir := range []string{filepath.Join(c.Home, "logs", "nginx"), filepath.Join(c.Home, "etc", "nginx", "sites")} {
+			if err := managedDirectory(c.Home, dir); err != nil {
+				return result, err
+			}
+		}
+	}
 	if target.spec.pkg == "caddy" {
 		expanded, err := c.caddyRuntimeText(content, nil)
 		if err != nil {
@@ -471,7 +532,10 @@ func (c *Core) validateConfig(ctx context.Context, target configTarget, content 
 		return result, exit.Err
 	}
 	result.OK = exit.Code == 0
-	result.Messages = append(result.Messages, strings.TrimSpace(output.String()))
+	message := strings.TrimSpace(output.String())
+	// The validation copy is removed below. Point diagnostics to the editable file.
+	message = strings.ReplaceAll(message, filepath.Base(name), filepath.Base(target.path))
+	result.Messages = append(result.Messages, message)
 	if !result.OK {
 		result.Issues = append(result.Issues, configIssue{Severity: "error", Message: "服务原生配置校验失败，原文件未修改"})
 	}

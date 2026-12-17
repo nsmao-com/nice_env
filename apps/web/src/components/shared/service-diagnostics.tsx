@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
 import { AlertTriangle, CheckCircle2, Info, Loader2, MinusCircle, RotateCw, ScrollText, Stethoscope, Wrench, XCircle } from "lucide-react";
 import type { ServiceCheck, ServiceStatus } from "@nsb/schema";
-import { cn } from "@/lib/utils";
+import { cn, normalizeVersion } from "@/lib/utils";
 import { useT } from "@/lib/store";
 import { isDesktop, normalizeError } from "@/lib/backend";
 import * as api from "@/lib/api";
@@ -22,11 +22,13 @@ export function ServiceDiagnostics({ service, open, onOpenChange }: {
   const t = useT();
   const navigateTo = useNavigate();
   const client = useQueryClient();
-  const [forceOpen, setForceOpen] = React.useState(false);
+  const [forceTarget, setForceTarget] = React.useState<ServiceStatus | null>(null);
+  const forceOpen = !!forceTarget && forceTarget.id === service.id && forceTarget.version === service.version;
+  const setForceOpen = (next: boolean) => setForceTarget(next ? service : null);
   const forceBusy = React.useRef(false);
-  const preview = useQuery({ queryKey: ["service-stop-preview", service.id], queryFn: () => api.serviceStopPreview(service.id), enabled: open && forceOpen, retry: false, networkMode: "always", staleTime: 0, refetchOnWindowFocus: false, refetchOnReconnect: false });
+  const preview = useQuery({ queryKey: ["service-stop-preview", service.id, service.version], queryFn: () => api.serviceStopPreview(service.id, service.version), enabled: open && forceOpen, retry: false, networkMode: "always", staleTime: 0, refetchOnWindowFocus: false, refetchOnReconnect: false });
   const force = useMutation({
-    mutationFn: (revision: string) => api.forceStopService(service.id, revision), networkMode: "always",
+    mutationFn: (revision: string) => api.forceStopService(service.id, revision, service.version), networkMode: "always",
     onSuccess: async () => {
       setForceOpen(false);
       toast.success(`${service.label} · ${t("common.stopped")}`);
@@ -35,8 +37,8 @@ export function ServiceDiagnostics({ service, open, onOpenChange }: {
     onSettled: () => { forceBusy.current = false; },
   });
   const query = useQuery({
-    queryKey: ["service-diagnostics", service.id],
-    queryFn: () => api.diagnoseService(service.id),
+    queryKey: ["service-diagnostics", service.id, service.version],
+    queryFn: () => api.diagnoseService(service.id, service.version),
     enabled: open, retry: false, networkMode: "always",
     staleTime: 0, refetchOnWindowFocus: false, refetchOnReconnect: false,
   });
@@ -68,7 +70,7 @@ export function ServiceDiagnostics({ service, open, onOpenChange }: {
         {!report && running && <div className="space-y-2" aria-hidden="true">{[0, 1, 2, 3].map((id) => <Skeleton key={id} className="h-16 w-full" />)}</div>}
         {report && <>
           <div className="space-y-1 text-[11px] leading-relaxed text-muted">
-            <p className="font-mono text-secondary">{report.service.version ? `${report.service.id.split("@")[0]} · v${report.service.version}` : report.service.id}{report.service.port != null ? ` · :${report.service.port}` : ""}</p>
+            <p className="font-mono text-secondary">{report.service.version ? `${report.service.id.split("@")[0]} · v${normalizeVersion(report.service.version)}` : report.service.id}{report.service.port != null ? ` · :${report.service.port}` : ""}</p>
             <p>{t("svc.diag.checkedAt")} <time dateTime={new Date(report.checkedAt * 1000).toISOString()}>{new Date(report.checkedAt * 1000).toLocaleString()}</time></p>
           </div>
           <div className="space-y-2">{report.checks.map((item) => <CheckRow key={item.id} item={item} />)}</div>
@@ -87,7 +89,7 @@ export function ServiceDiagnostics({ service, open, onOpenChange }: {
           <Button variant="ghost" size="sm" className="min-h-9 h-auto whitespace-normal text-[11.5px]" onClick={() => navigate("/diagnostics")}>
             <Wrench className="h-3.5 w-3.5 shrink-0" />{t("svc.diag.repair")}
           </Button>
-          {!!report?.service.pids.length && <Button variant="ghost" size="sm" className="min-h-9 h-auto whitespace-normal text-[11.5px] text-error" disabled={running || force.isPending} onClick={() => { force.reset(); setForceOpen(true); }}>
+          {!!report?.service.pids.length && <Button variant="ghost" size="sm" className="min-h-9 h-auto whitespace-normal text-[11.5px] text-error" disabled={running || !!error || force.isPending} onClick={() => { force.reset(); setForceOpen(true); }}>
             <XCircle className="h-3.5 w-3.5 shrink-0" />{t("svc.forceStop")}
           </Button>}
         </div>
@@ -100,7 +102,7 @@ export function ServiceDiagnostics({ service, open, onOpenChange }: {
   <ConfirmDialog open={open && forceOpen} onOpenChange={(next) => { if (!forceBusy.current) setForceOpen(next); }} title={t("svc.forceStopTitle")} description={t("svc.forceStopHint")} danger loading={force.isPending} confirmText={t("svc.forceStop")}
     confirmDisabled={preview.isFetching || preview.isError || !!force.error || !preview.data?.service.pids.length}
     onConfirm={() => {
-      if (forceBusy.current || preview.isFetching || preview.isError || force.error || !preview.data?.service.pids.length) return;
+      if (!forceOpen || forceBusy.current || preview.isFetching || preview.isError || force.error || !preview.data?.service.pids.length) return;
       forceBusy.current = true; force.mutate(preview.data.revision);
     }}>
     <div className="min-w-0 space-y-2 text-xs [overflow-wrap:anywhere]">

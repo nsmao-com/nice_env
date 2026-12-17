@@ -52,10 +52,11 @@ func (c *Core) registerSettings() {
 			}
 		}
 		if args.Key == "portProfile" {
-			if !c.services.lifecycle.TryLock() {
-				return nil, serviceBusy()
+			unlock, err := c.siteLock()
+			if err != nil {
+				return nil, err
 			}
-			defer c.services.lifecycle.Unlock()
+			defer unlock()
 			c.services.mu.RLock()
 			running := false
 			for _, entry := range c.services.entries {
@@ -65,26 +66,45 @@ func (c *Core) registerSettings() {
 			if running {
 				return nil, invalid("请先停止受管服务，再切换端口方案；已有单项端口设置会保留")
 			}
-			before, exists, err := c.Store.setting(ctx, args.Key)
-			if err != nil {
-				return nil, err
-			}
-			if err = c.Store.saveSetting(ctx, args.Key, args.Value); err != nil {
-				return nil, err
-			}
-			if err = c.refreshServices(ctx); err != nil {
-				var rollback error
-				if exists {
-					rollback = c.Store.saveSetting(context.Background(), args.Key, before)
-				} else {
-					_, rollback = c.Store.db.ExecContext(context.Background(), "DELETE FROM settings WHERE key=?", args.Key)
-				}
-				return nil, errors.Join(err, rollback, c.refreshServices(context.Background()))
-			}
-			return true, nil
+			return true, c.changePortSetting(ctx, args.Key, args.Value, "")
 		}
 		return true, c.Store.saveSetting(ctx, args.Key, args.Value)
 	})
+}
+
+// The site and lifecycle locks cover both the setting and its generated files.
+func (c *Core) changePortSetting(ctx context.Context, key string, value any, pkg string) error {
+	before, exists, err := c.Store.setting(ctx, key)
+	if err != nil {
+		return err
+	}
+	oldPorts, err := c.sitePortPlan(ctx, pkg)
+	if err != nil {
+		return err
+	}
+	save := func(ctx context.Context, v any) error {
+		if v != nil {
+			return c.Store.saveSetting(ctx, key, v)
+		}
+		_, err := c.Store.db.ExecContext(ctx, "DELETE FROM settings WHERE key=?", key)
+		return err
+	}
+	if err = save(ctx, value); err != nil {
+		return err
+	}
+	journal := c.newSiteJournal()
+	if err = c.refreshServices(ctx); err == nil && len(oldPorts) > 0 {
+		err = c.updateSitePorts(ctx, journal, pkg, oldPorts)
+	}
+	if err == nil {
+		return nil
+	}
+	var previous any
+	if exists {
+		previous = before
+	}
+	bg := context.Background()
+	return errors.Join(err, journal.restore(), save(bg, previous), c.refreshServices(bg))
 }
 
 func (c *Core) settings(ctx context.Context) (map[string]any, error) {

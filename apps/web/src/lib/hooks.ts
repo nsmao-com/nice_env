@@ -724,8 +724,8 @@ export function useQuickServiceActions(services: ServiceStatus[], stacks: Stack[
 /* 端口方案 → 期望端口 */
 export function expectedPorts(profile: "safe" | "standard") {
   return profile === "safe"
-    ? { http: 8080, https: 8443, mysql: 23306, redis: 26379, apacheHttp: 8180, apacheHttps: 8444, postgres: 25432, mongodb: 28017 }
-    : { http: 80, https: 443, mysql: 3306, redis: 6379, apacheHttp: 8080, apacheHttps: 8443, postgres: 5432, mongodb: 27017 };
+    ? { http: 8080, https: 8443, mysql: 23306, redis: 26379, apacheHttp: 8180, apacheHttps: 8444, postgres: 25432, mongodb: 28017, caddy: 28080, caddyHttps: 28443 }
+    : { http: 80, https: 443, mysql: 3306, redis: 6379, apacheHttp: 8080, apacheHttps: 8443, postgres: 5432, mongodb: 27017, caddy: 8080, caddyHttps: 8445 };
 }
 
 /* 仅展示后端本次加载的入口；端口设置可能尚未应用到运行中的 vhost。 */

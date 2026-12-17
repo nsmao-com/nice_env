@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -174,6 +175,14 @@ func nginxQuote(path string) string {
 // Repair only reserved PHP upstream blocks. A stopped pool remains a valid
 // named upstream with a down backend, so one PHP version cannot break Nginx -t.
 func (c *Core) completeNginxPools(text string) (string, error) {
+	return c.completeNginxConfig(text, "")
+}
+
+// Only rebind the stock package include. Relative includes, custom MIME files
+// and paths outside this data home's runtime tree belong to the user.
+var nginxMIMEPath = regexp.MustCompile(`^([0-9]+\.[0-9]+\.[0-9]+)/(?:nginx-([0-9]+\.[0-9]+\.[0-9]+)/)?conf/mime\.types$`)
+
+func (c *Core) completeNginxConfig(text, program string) (string, error) {
 	nodes, err := parseNginx(text)
 	if err != nil {
 		return "", err
@@ -255,6 +264,15 @@ func (c *Core) completeNginxPools(text string) (string, error) {
 		return block.String()
 	}
 	for _, node := range http.children {
+		if program != "" && node.open < 0 && len(node.words) == 2 && node.words[0] == "include" {
+			root := filepath.Join(DisplayPath(c.Home), "runtimes", "nginx")
+			rel, err := filepath.Rel(root, DisplayPath(node.words[1]))
+			match := nginxMIMEPath.FindStringSubmatch(filepath.ToSlash(rel))
+			if err == nil && match != nil && (match[2] == "" || match[1] == match[2]) && text[node.start:node.end] == "include "+nginxQuote(node.words[1])+";" {
+				mime := filepath.Join(filepath.Dir(program), "conf", "mime.types")
+				edits = append(edits, replacement{node.start, node.end, "include " + nginxQuote(mime) + ";"})
+			}
+		}
 		if len(node.words) == 2 && node.words[0] == "upstream" && nginxPHPName.MatchString(node.words[1]) {
 			names[node.words[1]] = true
 			remove = append(remove, node)
@@ -278,11 +296,20 @@ func (c *Core) completeNginxPools(text string) (string, error) {
 	for _, node := range remove {
 		edits = append(edits, replacement{node.start, node.end, render(node.words[1])})
 	}
+	sort.Slice(edits, func(i, j int) bool { return edits[i].start < edits[j].start })
 	for i := len(edits) - 1; i >= 0; i-- {
 		edit := edits[i]
 		text = text[:edit.start] + edit.text + text[edit.end:]
 	}
 	return text[:http.open+1] + blocks.String() + text[http.open+1:], nil
+}
+
+func (c *Core) nginxRuntimeConfig(ctx context.Context, text, program string, port int) (string, error) {
+	enabled, err := c.webNetworkMode(ctx, "nginx")
+	if err != nil {
+		return "", err
+	}
+	return c.completeNginxConfig(networkNginxFallback(text, enabled, port), program)
 }
 
 func (c *Core) prepareNginx(ctx context.Context, e *serviceEntry, r *resolvedService) error {
@@ -303,12 +330,7 @@ func (c *Core) prepareNginx(ctx context.Context, e *serviceEntry, r *resolvedSer
 			return err
 		}
 	}
-	enabled, err := c.webNetworkMode(ctx, "nginx")
-	if err != nil {
-		return err
-	}
-	text = networkNginxFallback(text, enabled)
-	updated, err := c.completeNginxPools(text)
+	updated, err := c.nginxRuntimeConfig(ctx, text, r.program, r.port)
 	if err != nil {
 		return err
 	}
@@ -338,7 +360,10 @@ func (c *Core) prepareNginx(ctx context.Context, e *serviceEntry, r *resolvedSer
 	if runtime.GOOS != "windows" {
 		r.args = append(r.args, "-g", "daemon off;")
 	}
-	r.stopArgs = append(append([]string{}, r.args...), "-s", "quit")
+	r.nginxPIDFile, err = nginxPIDFile(r.program, updated)
+	if err != nil {
+		return err
+	}
 	r.siteConfigs = loaded
 	return nil
 }
@@ -403,25 +428,25 @@ func (c *Core) nginxSiteSnapshot() (map[string]string, error) {
 	return result, nil
 }
 
-func (c *Core) nginxMasterPID(e *serviceEntry, r *resolvedService) (int, error) {
-	text, err := readConfigText(filepath.Join(r.etc, "nginx.conf"))
-	if err != nil {
-		return 0, err
-	}
+func nginxPIDFile(program, text string) (Path, error) {
 	nodes, err := parseNginx(text)
 	if err != nil {
-		return 0, err
+		return "", err
 	}
-	pidPath := filepath.Join(filepath.Dir(r.program), "logs", "nginx.pid")
+	pidPath := filepath.Join(filepath.Dir(program), "logs", "nginx.pid")
 	for _, node := range nodes {
 		if len(node.words) == 2 && node.words[0] == "pid" {
 			pidPath = node.words[1]
 			if !filepath.IsAbs(pidPath) {
-				pidPath = filepath.Join(filepath.Dir(r.program), pidPath)
+				pidPath = filepath.Join(filepath.Dir(program), pidPath)
 			}
 		}
 	}
-	pidText, err := readConfigText(pidPath)
+	return Path(pidPath), nil
+}
+
+func (c *Core) nginxMasterPID(e *serviceEntry, pidPath Path) (int, error) {
+	pidText, err := readConfigText(string(pidPath))
 	if err != nil {
 		return 0, err
 	}
@@ -442,9 +467,39 @@ func (c *Core) nginxMasterPID(e *serviceEntry, r *resolvedService) (int, error) 
 	return pid, nil
 }
 
-func (c *Core) verifyNginxStop(e *serviceEntry, r *resolvedService) error {
-	_, err := c.nginxMasterPID(e, r)
-	return err
+// nginx -s parses its configuration before signalling. A broken site include
+// must not prevent graceful shutdown of the previously verified instance.
+func (c *Core) quitNginx(ctx context.Context, e *serviceEntry, r *resolvedService) error {
+	if err := managedDirectory(c.Home, r.etc); err != nil {
+		return err
+	}
+	file, err := os.CreateTemp(r.etc, ".niceenv-quit-")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file.Name())
+	_, err = fmt.Fprintf(file, "pid %s;\nevents {}\n", nginxQuote(string(r.nginxPIDFile)))
+	if err := errors.Join(err, file.Close()); err != nil {
+		return err
+	}
+	cwd, args, err := nginxCommandPaths(r.program, file.Name())
+	if err != nil {
+		return err
+	}
+	if _, err = c.nginxMasterPID(e, r.nginxPIDFile); err != nil {
+		return err
+	}
+	stopCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	out := process.NewLimitedBuffer(8192)
+	stopper, err := process.Start(stopCtx, process.Spec{Program: r.program, Args: append(args, "-s", "quit"), Directory: cwd, Environment: r.env, Stdout: out, Stderr: out})
+	if err != nil {
+		return err
+	}
+	if result := stopper.Wait(); result.Err != nil || result.Code != 0 {
+		return &AppError{Code: "SERVICE_STOP_FAILED", Message: "Nginx 未能正常退出", Detail: redactDiagnostic(out.String())}
+	}
+	return nil
 }
 
 // Called with the lifecycle lock held, after pool state changes. Preserve the
@@ -463,7 +518,14 @@ func (c *Core) reloadNginxPools(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	masterPID, err := c.nginxMasterPID(e, &r)
+	pidPath, err := nginxPIDFile(r.program, previous)
+	if err != nil {
+		return err
+	}
+	if DisplayPath(string(pidPath)) != DisplayPath(string(r.nginxPIDFile)) {
+		return invalid("Nginx PID 文件位置已变化，请重启服务后再加载配置")
+	}
+	masterPID, err := c.nginxMasterPID(e, pidPath)
 	if err != nil {
 		return err
 	}

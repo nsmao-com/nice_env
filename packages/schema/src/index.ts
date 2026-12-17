@@ -1086,6 +1086,9 @@ export const ConfigFileInfo = z.object({
   language: z.string(),
   /** 是否有真正的语法校验器 */
   validated: z.boolean(),
+  /** 注册实例（包括停服）；未启用的版本仍可编辑，但不能应用到其他实例。 */
+  serviceId: z.string().nullable().optional(),
+  /** 当前正使用这份配置的进程所属实例，仅用于重启提示。 */
   usedByService: z.string().nullable().optional(),
   requiresPackage: z.string().nullable().optional(),
   resettable: z.boolean().optional(),
@@ -1103,6 +1106,7 @@ export type ConfigIssue = z.infer<typeof ConfigIssue>;
 
 export const ConfigValidation = z.object({
   ok: z.boolean(),
+  savedContent: z.string().optional(),
   messages: z.array(z.string()).default([]),
   issues: z.array(ConfigIssue).default([]),
 });

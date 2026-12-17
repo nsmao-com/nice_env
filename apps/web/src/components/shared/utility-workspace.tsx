@@ -751,7 +751,8 @@ function RepairTool() {
   const issues = rows.filter((row) => row.status === "fail" || row.status === "warning");
   const visibleRows = issuesOnly ? issues : rows;
   const statusLabel = (row: api.ConfigCheck) => t(row.status === "skipped" ? "tools.checkSkipped" : row.status === "fail" ? "tools.checkFailed" : row.status === "warning" ? "tools.checkWarning" : row.method === "readability" ? "tools.checkReadable" : "tools.checkPassed");
-  const reportText = rows.map((row) => `${row.name} · ${statusLabel(row)} · ${new Date(row.checkedAt).toLocaleString()}\n${row.path ?? ""}\n${row.detail}`).join("\n\n");
+  const checkTime = (row: api.ConfigCheck) => new Date(row.checkedAt * 1000).toLocaleString();
+  const reportText = rows.map((row) => `${row.name} · ${statusLabel(row)} · ${checkTime(row)}\n${row.path ?? ""}\n${row.detail}`).join("\n\n");
   const run = async (id: string, fn: () => Promise<unknown>) => {
     if (action.current || queryClient.isMutating({ mutationKey: ["config-checks"] }) || resetOpen || editing) return;
     action.current = true;
@@ -799,11 +800,12 @@ function RepairTool() {
               </Button>
             </div>
           ))}
-          {(checking || rows.length > 0) && <div ref={reportRef} tabIndex={-1} className="min-w-0 space-y-3 rounded-lg border border-border p-3 outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-label={t("tools.checkReport")}>
+          {(checking || checks.data) && <div ref={reportRef} tabIndex={-1} className="min-w-0 space-y-3 rounded-lg border border-border p-3 outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-label={t("tools.checkReport")}>
             <p className="text-[12px] font-medium">{t("tools.checkReport")}</p>
             <p className="text-[11px] leading-relaxed text-muted">{t("tools.checkScope")}</p>
             {!isDesktop && <p className="text-[11px] text-warn">{t("tools.checkDemo")}</p>}
             {checking && <p role="status" className="flex items-start gap-2 text-[11px] text-muted"><Loader2 className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin" />{t("tools.checkRunning")}</p>}
+            {!checking && rows.length === 0 && <p role="status" className="text-xs text-muted">{t("tools.checkEmpty")}</p>}
             {rows.length > 0 && <>
               <div role="status" className="flex flex-wrap gap-x-3 gap-y-1 text-[11px]">
                 <span>{t("tools.checkPassed")} {rows.filter((row) => row.status === "ok" && (row.method === "native" || row.method === "tcp")).length}</span>
@@ -821,14 +823,14 @@ function RepairTool() {
               <div className="max-h-[28rem] space-y-3 overflow-auto">
                 {visibleRows.length === 0 && <p className="py-2 text-[11px] text-muted">{t("tools.checkNoIssues")}</p>}
                 {visibleRows.map((row) => {
-                  const file = files.data?.find((file) => file.kind === row.kind);
+                  const file = files.data?.find((file) => file.kind === row.kind && file.path === row.path);
                   return <div key={row.kind} className="min-w-0 space-y-2 border-t border-dashed border-border pt-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="break-words text-[12px] font-medium">{row.name}</p>
                       <Badge variant={row.status === "fail" ? "error" : row.status === "warning" ? "warn" : row.status === "ok" && (row.method === "native" || row.method === "tcp") ? "running" : "muted"}>{statusLabel(row)}</Badge>
                     </div>
                     {row.path && <p className="break-all font-mono text-[10px] text-muted">{row.path}</p>}
-                    <p className="text-[10px] text-faint">{new Date(row.checkedAt).toLocaleString()}</p>
+                    <p className="text-[10px] text-faint">{checkTime(row)}</p>
                     <details open={row.status === "fail" || row.status === "warning"}>
                       <summary className="cursor-pointer text-[11px] text-muted">{t("tools.checkDetails")}</summary>
                       <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-all text-[10.5px] leading-relaxed">{row.detail}</pre>
@@ -855,16 +857,18 @@ function ResetConfigDialog({ onClose, initialKind }: { onClose: () => void; init
   const t = useT();
   const invalidate = useInvalidate();
   const [opener] = React.useState(() => document.activeElement instanceof HTMLElement ? document.activeElement : null);
-  const files = useQuery({ queryKey: ["config-files"], queryFn: api.configList });
+  const files = useQuery({ queryKey: ["config-files"], queryFn: api.configList, refetchOnMount: "always" });
   const targets = (files.data ?? []).filter((file) => file.resettable);
   const [selected, setSelected] = React.useState(initialKind ?? "");
-  const kind = targets.some((file) => file.kind === selected) ? selected : targets[0]?.kind ?? "";
-  const preview = useQuery({ queryKey: ["config-reset-preview", kind], queryFn: () => api.configResetPreview(kind), enabled: !!kind, retry: false, staleTime: 0, gcTime: 0, refetchOnWindowFocus: false, refetchOnReconnect: false });
+  const target = targets.find((file) => file.kind === selected);
+  const kind = target?.kind ?? "";
+  const preview = useQuery({ queryKey: ["config-reset-preview", kind, target?.path], queryFn: () => api.configResetPreview(kind), enabled: !!kind && !files.isFetching && !files.error, retry: false, staleTime: 0, gcTime: 0, refetchOnWindowFocus: false, refetchOnReconnect: false });
+  const targetChanged = !!selected && (!target || (preview.data && (preview.data.path !== target.path || preview.data.kind !== kind)));
   const action = React.useRef(false);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const reset = async () => {
-    if (action.current || !preview.data?.changed || preview.isFetching || preview.error || error || files.error) return;
+    if (action.current || !kind || targetChanged || files.isFetching || !preview.data?.changed || preview.isFetching || preview.error || error || files.error) return;
     action.current = true;
     setBusy(true);
     try {
@@ -894,11 +898,11 @@ function ResetConfigDialog({ onClose, initialKind }: { onClose: () => void; init
               <div className="space-y-2">
                 <label htmlFor="reset-config-target" className="font-medium">{t("tools.configTarget")}</label>
                 <Select value={kind} onValueChange={(value) => { setSelected(value); setError(null); }} disabled={busy}>
-                  <SelectTrigger id="reset-config-target" className="w-full"><SelectValue /></SelectTrigger>
+                  <SelectTrigger id="reset-config-target" className="w-full"><SelectValue placeholder={t("tools.configTarget")} /></SelectTrigger>
                   <SelectContent>{targets.map((file) => <SelectItem key={file.kind} value={file.kind}>{file.label}</SelectItem>)}</SelectContent>
                 </Select>
               </div>
-              {preview.isFetching ? <p role="status">{t("common.loading")}</p> : preview.data && (
+              {files.isFetching || preview.isFetching ? <p role="status">{t("common.loading")}</p> : targetChanged ? <p role="alert" className="text-error">{t("tools.resetTargetChanged")}</p> : preview.data && (
                 <>
                   <p className="break-all rounded-lg bg-fill p-3 font-mono text-muted">{preview.data.path}</p>
                   {!preview.data.changed && <p role="status" className="text-success">{t("tools.configAlreadyDefault")}</p>}
@@ -919,7 +923,7 @@ function ResetConfigDialog({ onClose, initialKind }: { onClose: () => void; init
         </div>
         <DialogFooter className="shrink-0">
           <Button variant="secondary" disabled={busy} onClick={onClose}>{t("common.cancel")}</Button>
-          <Button variant="destructive" disabled={busy || !kind || !preview.data?.changed || preview.isFetching || !!preview.error || !!files.error || !!error} onClick={reset}>
+          <Button variant="destructive" disabled={busy || !kind || targetChanged || files.isFetching || !preview.data?.changed || preview.isFetching || !!preview.error || !!files.error || !!error} onClick={reset}>
             {busy && <Loader2 className="h-4 w-4 animate-spin" />}{t("tools.rebuildConf")}
           </Button>
         </DialogFooter>

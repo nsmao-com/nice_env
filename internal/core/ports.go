@@ -321,13 +321,21 @@ func (c *Core) setPortOverride(ctx context.Context, data json.RawMessage) (any, 
 	if in.Port != nil && (*in.Port < 1 || *in.Port > 65535) {
 		return nil, invalid("端口须为 1–65535")
 	}
-	if !c.services.lifecycle.TryLock() {
-		return nil, serviceBusy()
-	}
-	defer c.services.lifecycle.Unlock()
 	pkg := map[string]string{"http": "nginx", "https": "nginx", "apacheHttp": "apache", "apacheHttps": "apache", "postgres": "postgresql", "caddyHttps": "caddy"}[in.Key]
 	if pkg == "" {
 		pkg = in.Key
+	}
+	if sitePortPackage(pkg) {
+		unlock, err := c.siteLock()
+		if err != nil {
+			return nil, err
+		}
+		defer unlock()
+	} else {
+		if !c.services.lifecycle.TryLock() {
+			return nil, serviceBusy()
+		}
+		defer c.services.lifecycle.Unlock()
 	}
 	c.services.mu.RLock()
 	known := slices.Contains([]string{"http", "https", "mysql", "redis", "postgres", "mongodb", "apacheHttp", "apacheHttps", "caddy", "caddyHttps"}, in.Key)
@@ -355,13 +363,9 @@ func (c *Core) setPortOverride(ctx context.Context, data json.RawMessage) (any, 
 	if planErr != nil {
 		return nil, invalid("该设置会使服务的附加端口超出 1–65535 范围，请调整主端口")
 	}
-	if in.Port == nil {
-		_, err = c.Store.db.ExecContext(ctx, "DELETE FROM settings WHERE key=?", "portOverride."+in.Key)
-	} else {
-		err = c.Store.saveSetting(ctx, "portOverride."+in.Key, *in.Port)
+	var value any
+	if in.Port != nil {
+		value = *in.Port
 	}
-	if err != nil {
-		return nil, err
-	}
-	return true, c.refreshServices(ctx)
+	return true, c.changePortSetting(ctx, "portOverride."+in.Key, value, pkg)
 }

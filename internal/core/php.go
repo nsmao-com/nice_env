@@ -176,14 +176,14 @@ func (c *Core) preparePHP(ctx context.Context, e *serviceEntry, r *resolvedServi
 }
 
 func (c *Core) ensurePHPIni(ctx context.Context, e *serviceEntry, r *resolvedService) error {
+	// Restored or reset php.ini files can predate the managed session directory.
+	if err := managedDirectory(c.Home, filepath.Join(r.data, "sess")); err != nil {
+		return err
+	}
 	path := filepath.Join(r.etc, "php.ini")
 	if _, err := readConfigText(path); err == nil {
 		return nil
 	} else if !os.IsNotExist(err) {
-		return err
-	}
-	sessionDir := filepath.Join(r.data, "sess")
-	if err := managedDirectory(c.Home, sessionDir); err != nil {
 		return err
 	}
 	text, err := defaultPHPIni(e, r)

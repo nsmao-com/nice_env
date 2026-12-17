@@ -62,22 +62,22 @@ function forgetDraft(key: string, expected: ConfigDraft | undefined) {
   syncDraftWarning();
 }
 
-/** 版本配置必须精确匹配；只有后端定义的共用配置允许忽略服务版本。 */
+/** 配置归属由套件与配置键决定，不能依赖只有运行中才有的 usedByService。 */
 function configForService(files: ConfigFileInfo[], service: string) {
-  const exact = files.find((file) => file.usedByService === service);
-  if (exact) return exact;
-  const base = service.split("@")[0];
-  if (!["nginx", "apache", "mihomo"].includes(base)) return undefined;
-  return files.find((file) => file.usedByService === base && !file.kind.includes("@"));
+  const [id, version, extra] = service.split("@");
+  if (!id || version === "" || extra !== undefined) return undefined;
+  return files.find((file) => {
+    if (file.requiresPackage !== id) return false;
+    const configVersion = file.kind.split("@")[1];
+    if (!configVersion) return true; // Nginx、Apache、Mihomo 共用主配置。
+    return version ? sameVersion(configVersion, version) : file.serviceId === id;
+  });
 }
 
 /** 单实例服务以基础 ID 注册，也必须核对版本；不能把旧版本配置应用到当前新版。 */
 function serviceForConfig(info: ConfigFileInfo, services: ServiceStatus[]) {
-  if (!info.usedByService) return undefined;
-  const [id, version] = info.usedByService.split("@");
-  return services.find((service) => version
-    ? (service.id === info.usedByService || service.id === id) && sameVersion(service.version, version)
-    : service.id === id);
+  const version = info.kind.split("@")[1];
+  return services.find((service) => service.id === info.serviceId && (!version || sameVersion(service.version, version)));
 }
 
 /**
@@ -95,7 +95,9 @@ export function ConfigEditor() {
   const [searchParams] = useSearchParams();
   const requestedService = searchParams.get("service");
   const autoOpened = React.useRef(false);
-  const { data: files = [], isPending, isFetching, error, refetch } = useQuery({ queryKey: ["config-files"], queryFn: api.configList });
+  const { data: files = [], isPending, isFetching, error, refetch } = useQuery({
+    queryKey: ["config-files"], queryFn: api.configList, refetchOnMount: "always",
+  });
   const filteredFiles = files.filter((f) => `${f.label} ${f.path} ${f.kind}`.toLowerCase().includes(search.toLowerCase()));
   const requestedFile = requestedService ? configForService(files, requestedService) : undefined;
   const unavailableDrafts = [...configDrafts.values()].filter((draft) => error || !files.some((file) => file.kind === draft.info.kind && file.path === draft.info.path));
@@ -106,12 +108,12 @@ export function ConfigEditor() {
   }, [requestedService]);
 
   React.useEffect(() => {
-    if (!requestedService || autoOpened.current || editing || isPending || error) return;
+    if (!requestedService || autoOpened.current || editing || isPending || isFetching || error) return;
     if (requestedFile?.exists) {
       autoOpened.current = true;
       setEditing(requestedFile);
     }
-  }, [requestedService, requestedFile, editing, isPending, error]);
+  }, [requestedService, requestedFile, editing, isPending, isFetching, error]);
 
   return (
     <>
@@ -130,7 +132,7 @@ export function ConfigEditor() {
             <p className="text-xs text-muted">{t("cfgeditor.unavailableDrafts")}</p>
             {unavailableDrafts.map((draft) => <Button key={JSON.stringify([draft.info.kind, draft.info.path])} variant="secondary" size="sm" className="h-auto w-full justify-start whitespace-normal py-2 text-left [overflow-wrap:anywhere]" onClick={() => { autoOpened.current = true; setEditing(draft.info); }}>{draft.info.label} · {draft.info.path} · {t("cfgeditor.unsaved")}</Button>)}
           </div>}
-          {requestedService && !isPending && !error && !requestedFile?.exists && (
+          {requestedService && !isPending && !isFetching && !error && !requestedFile?.exists && (
             <div role="status" className="mb-4 space-y-2 rounded-lg border border-warn/25 bg-warn-soft px-3 py-2.5 text-xs [overflow-wrap:anywhere]">
               <p>{t(requestedFile ? "cfgeditor.targetNotGenerated" : "cfgeditor.targetUnavailable").replace("{service}", requestedService)}</p>
               {requestedFile && <p className="font-mono text-[10.5px] text-muted">{requestedFile.path}</p>}
@@ -259,9 +261,11 @@ function ConfigEditSession({
   // 后端按 kind 解析当前目录；恢复旧目录草稿前先核对目标，避免写入同名的新配置。
   const verifyTarget = React.useCallback(async () => {
     const files = await api.configList();
-    if (!files.some((file) => file.kind === info.kind && file.path === info.path && file.exists)) {
+    const target = files.find((file) => file.kind === info.kind && file.path === info.path && file.exists);
+    if (!target) {
       throw new Error(translateRef.current("cfgeditor.draftTargetChanged"));
     }
+    return target;
   }, [info.kind, info.path]);
 
   const refreshHistory = React.useCallback(async () => {
@@ -356,7 +360,7 @@ function ConfigEditSession({
     setActionError(null);
     setNotice(null);
     try {
-      await verifyTarget();
+      const { usedByService } = await verifyTarget();
       if (!alive.current) return;
       if (!force) {
         const checked = await api.configValidate(info.kind, content);
@@ -366,13 +370,14 @@ function ConfigEditSession({
       if (!alive.current) return;
       const v = await api.configSave(info.kind, content, force, original);
       forgetDraft(draftKey, submittedDraft);
-      if (alive.current) { setValidation(v); setOriginal(content); }
-      toast.success(force ? t("cfgeditor.savedForced") : t("cfgeditor.saved"), {
-        description: info.usedByService
-          ? t("cfgeditor.restartHint").replace("{s}", info.usedByService)
-          : undefined,
-      });
-      if (alive.current) setNotice(info.usedByService ? t("cfgeditor.restartHint").replace("{s}", info.usedByService) : t("cfgeditor.saved"));
+      if (alive.current) {
+        setValidation(v);
+        setOriginal(v.savedContent ?? content);
+        if (v.savedContent !== undefined) setContent(v.savedContent);
+      }
+      const hint = usedByService ? t("cfgeditor.restartHint").replace("{s}", usedByService) : undefined;
+      toast.success(force ? t("cfgeditor.savedForced") : t("cfgeditor.saved"), { description: hint });
+      if (alive.current) setNotice(hint ?? t("cfgeditor.saved"));
       await refreshHistory();
       invalidate("services", "backups", "config-files");
       if (alive.current) onSaved();
@@ -393,14 +398,14 @@ function ConfigEditSession({
     setRollingBack(true);
     setActionError(null);
     try {
-      await verifyTarget();
+      const { usedByService } = await verifyTarget();
       if (!alive.current) return;
       await api.configRollback(b.name, info.kind, original, preview);
       forgetDraft(draftKey, discardedDraft);
       toast.success(t("cfgeditor.rolledBack"));
       if (alive.current) {
         await reload();
-        if (alive.current) setNotice(info.usedByService ? t("cfgeditor.restartHint").replace("{s}", info.usedByService) : t("cfgeditor.rolledBack"));
+        if (alive.current) setNotice(usedByService ? t("cfgeditor.restartHint").replace("{s}", usedByService) : t("cfgeditor.rolledBack"));
       }
       invalidate("services", "backups", "config-files");
       if (alive.current) onSaved();
@@ -415,15 +420,16 @@ function ConfigEditSession({
   };
 
   const prepareApply = async () => {
-    if (actionRef.current || reading.current || !hasLoaded || loadError || dirty || !info.usedByService) return;
+    if (actionRef.current || reading.current || !hasLoaded || loadError || dirty || !info.serviceId) return;
     actionRef.current = true;
     setApplying(true);
     setActionError(null);
     try {
-      await verifyTarget();
-      const service = serviceForConfig(info, await api.listServiceStatus());
+      const target = await verifyTarget();
+      if (target.serviceId !== info.serviceId) throw new Error(t("cfgeditor.applyServiceMissing"));
+      const service = serviceForConfig(target, await api.listServiceStatus());
       if (!service) throw new Error(t("cfgeditor.applyServiceMissing"));
-      const preview = await api.serviceStopPreview(service.id);
+      const preview = await api.serviceStopPreview(service.id, service.version);
       if (!serviceForConfig(info, [preview.service])) throw new Error(t("cfgeditor.applyServiceMissing"));
       if (["starting", "stopping", "unknown"].includes(preview.service.state)) throw new Error(t("cfgeditor.applyServiceBusy"));
       if (preview.service.missingRequires.length) throw new Error(t("svc.needDepsHint"));
@@ -658,7 +664,7 @@ function ConfigEditSession({
           </div>
           <DialogFooter className="shrink-0 flex-wrap border-t border-border px-4 py-3 sm:px-5">
             <Button variant="ghost" onClick={close} disabled={busy}>{t("common.close")}</Button>
-            {info.usedByService && <Button variant="secondary" onClick={() => void prepareApply()} disabled={dirty || busy || loading || !!loadError || !hasLoaded} title={dirty ? t("cfgeditor.applySaveFirst") : t("cfgeditor.apply")}>
+            {info.serviceId && <Button variant="secondary" onClick={() => void prepareApply()} disabled={dirty || busy || loading || !!loadError || !hasLoaded} title={dirty ? t("cfgeditor.applySaveFirst") : t("cfgeditor.apply")}>
               {applying ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RotateCw className="h-3.5 w-3.5" />}
               {t("cfgeditor.apply")}
             </Button>}

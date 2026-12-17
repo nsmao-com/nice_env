@@ -1322,6 +1322,7 @@ max_connections = 100
 operationProfiling:
   mode: off
 `;
+    case "mihomo-config": return "mixed-port: 17890\nmode: rule\n";
     case "qdrant-conf": return `log_level: INFO
 service:
   host: 127.0.0.1
@@ -1464,6 +1465,10 @@ const redisKeyRevisionPreview = (entry: { key: string; keyType: string; value?: 
 
 export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   await delay(60 + Math.random() * 120);
+  if (["diagnose_service", "service_stop_preview", "force_stop_service"].includes(cmd) && args?.expectedVersion != null) {
+    const service = services.get(String(args.id));
+    if (service && !sameVersion(service.version, String(args.expectedVersion))) throw { code: "SERVICE_TARGET_CHANGED", message: "服务已切换版本，请重新选择要操作的版本" };
+  }
   switch (cmd) {
     case "list_service_status":
       return structuredClone(Array.from(services.values())) as T;
@@ -2777,6 +2782,7 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
       const definitions = [
         ["nginx", "nginx-main", "Nginx 主配置", "nginx.conf", "nginx"],
         ["apache", "apache-conf", "Apache 主配置", "httpd.conf", "apache"],
+        ["mihomo", "mihomo-config", "Mihomo 配置", "config.yaml", "yaml"],
         ["caddy", "caddy-conf", "Caddyfile", "Caddyfile", "caddy"],
         ["php", "php-ini", "php.ini", "php.ini", "ini"],
         ["mysql", "mysql-ini", "my.ini", "my.ini", "ini"],
@@ -2790,17 +2796,20 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
       const files: ConfigFileInfo[] = [];
       for (const [id, base, label, filename, language] of definitions) {
         let versions = installed.filter((p) => p.id === id).sort((a, b) => cmpVersionDesc(a.version, b.version));
-        const shared = id === "nginx" || id === "apache";
+        const shared = id === "nginx" || id === "apache" || id === "mihomo";
         if (shared && versions.length) versions = [versions.find((p) => p.active) ?? versions[0]];
         for (const pkg of versions) {
           const kind = shared ? base : `${base}@${pkg.version}`;
+          const service = services.get(`${id}@${pkg.version}`) ?? services.get(id);
+          const registered = service && sameVersion(service.version, pkg.version) ? service : undefined;
           const exists = id !== "redis" || configPreviewContent.has(kind);
           files.push({ kind, label: shared ? label : `${label} · ${pkg.version}`,
             description: "浏览器演示配置；桌面端读取实际安装版本的配置文件",
             path: `C:/NiceEnv/${id === "postgresql" ? "data" : "etc"}/${id}/${shared ? "" : `${pkg.version}/`}${filename}`,
             exists, sizeBytes: exists ? new TextEncoder().encode(currentConfigContent(kind)).length : 0,
-            language, validated: shared || id === "caddy", usedByService: shared ? id : `${id}@${pkg.version}`,
-            requiresPackage: id, resettable: !["caddy", "qdrant"].includes(id),
+            language, validated: ["nginx", "apache", "caddy"].includes(id),
+            serviceId: registered?.id ?? null, usedByService: registered?.pids.length ? registered.id : null,
+            requiresPackage: id, resettable: !!registered && ["nginx", "apache", "php", "mysql", "redis"].includes(id),
           });
         }
       }
@@ -2812,12 +2821,11 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
       if (!file) throw { code: "CONFIG_TARGET_CHANGED", message: "配置路径已变化或文件不存在，请重新打开配置" };
       const current = stopPreview(String(args!.serviceId), true);
       const service = current.service;
-      const [id, version] = (file.usedByService ?? "").split("@");
-      if (!(version ? (service.id === id || service.id === file.usedByService) && sameVersion(service.version, version) : service.id === id)) {
+      if (file.serviceId !== service.id) {
         throw { code: "CONFIG_SERVICE_MISMATCH", message: "当前服务实例不使用这份配置，请检查所选版本" };
       }
       const restart = service.state === "running" || service.pids.length > 0;
-      if (!args!.revision || current.revision !== args!.revision || args!.restart !== restart) throw { code: "CONFIG_SERVICE_CHANGED", message: "服务版本或运行状态已变化，请重新确认应用配置" };
+      if (!args!.revision || current.revision !== args!.revision || args!.restart !== restart || args!.start !== !restart) throw { code: "CONFIG_SERVICE_CHANGED", message: "服务版本或运行状态已变化，请重新确认应用配置" };
       if (service.state === "unknown") throw { code: "SERVICE_STATE_UNKNOWN", message: "无法确认服务状态，请先到服务页检查" };
       if (currentConfigContent(file.kind) !== args!.expectedContent) throw { code: "CONFIG_CONFLICT", message: "配置已被其他操作修改，未启动或重启服务" };
       if (service.missingRequires.length) throw { code: "MISSING_DEPENDENCIES", message: "请先安装所需依赖" };
@@ -4096,31 +4104,19 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
     }
     case "validate_configs": {
       const files = await mockInvoke<ConfigFileInfo[]>("config_list");
-      const installed = Array.from(packages.values()).filter((p) => p.install);
-      const checks: ConfigCheck[] = [];
-      for (const [id, kind, label] of [["nginx", "nginx-main", "Nginx"], ["apache", "apache-conf", "Apache"], ["php", "php-ini", "PHP"], ["mysql", "mysql-ini", "MySQL"], ["redis", "redis-conf", "Redis"], ["memcached", "memcached-settings", "Memcached"]]) {
-        if (id === "memcached") {
-          const targets = installed.filter((pkg) => pkg.id === id).sort((a, b) => cmpVersionDesc(a.version, b.version));
-          if (!targets.length) checks.push({ kind, name: label, path: null, method: "none", ok: false, status: "skipped", detail: "未安装，未执行检查", checkedAt: now() });
-          for (const pkg of targets) checks.push({ kind: `${kind}@${pkg.version}`, name: `${label} ${pkg.version}`, path: null, method: "readability", ok: true, status: "ok", detail: "浏览器演示设置有效；桌面端会在运行时核对受管进程的实际内存上限", checkedAt: now() });
-          continue;
-        }
-        const targets = files.filter((file) => file.requiresPackage === id);
-        if (!targets.length) checks.push({ kind, name: label, path: null, method: "none", ok: false, status: "skipped", detail: "未安装，未执行检查", checkedAt: now() });
-        for (const file of targets) {
-          const version = file.kind.split("@")[1] ?? (installed.find((p) => p.id === id && p.active) ?? installed.find((p) => p.id === id))?.version;
-          const method = id === "mysql" || id === "redis" ? "readability" : "native";
-          const result = file.exists ? await mockInvoke<ConfigValidation>("config_validate", { kind: file.kind, content: currentConfigContent(file.kind) }) : null;
-          const ok = file.exists && (method === "readability" || !!result?.ok);
-          checks.push({ kind: file.kind, name: `${label} ${version ?? ""}`.trim(), path: file.path, method, ok,
-            status: ok ? "ok" : "fail", checkedAt: now(),
-            detail: !file.exists ? "配置文件尚未生成，可在修复向导中生成默认配置" : method === "readability" ? "演示文件可读取；未执行原生语法校验或数据库连接" : result?.ok ? "浏览器演示检查通过；桌面端将执行原生校验" : result!.issues.map((issue) => `第 ${issue.line} 行：${issue.message}`).join("\n"),
-          });
-        }
-      }
       const only = args?.only as string[] | null | undefined;
-      if (only && (!only.length || only.some((key) => !checks.some((check) => check.kind === key)))) throw { code: "CONFIG_CHECK_TARGET_CHANGED", message: "检查目标已变更，请重新执行完整体检" };
-      return (only ? checks.filter((check) => only.includes(check.kind)) : checks) as T;
+      const matches = (file: ConfigFileInfo, key: string) => [file.kind, file.kind.split("@")[0], file.requiresPackage].includes(key);
+      if (only && (!only.length || only.some((key) => !files.some((file) => matches(file, key))))) throw { code: "CONFIG_CHECK_TARGET_CHANGED", message: "检查目标已变更，请重新执行完整体检" };
+      const checks: ConfigCheck[] = [];
+      for (const file of files) {
+        if (only && !only.some((key) => matches(file, key))) continue;
+        const result = file.exists ? await mockInvoke<ConfigValidation>("config_validate", { kind: file.kind, content: currentConfigContent(file.kind) }) : null;
+        checks.push({ kind: file.kind, name: file.label, path: file.path, method: "readability", ok: !!result?.ok,
+          status: !result ? "skipped" : !result.ok ? "fail" : result.issues.length ? "warning" : "ok", checkedAt: Math.floor(now() / 1000),
+          detail: !result ? "配置文件尚未生成" : result.issues.map((issue) => `第 ${issue.line} 行：${issue.message}`).join("\n") || "浏览器演示检查通过，未执行原生校验",
+        });
+      }
+      return checks as T;
     }
     case "get_app_version":
       return MOCK_APP_VERSION as T;

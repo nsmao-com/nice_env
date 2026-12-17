@@ -45,7 +45,7 @@ import {
 } from "@nsb/schema";
 import { cn, fmtBytes, formatAppVersion } from "@/lib/utils";
 import { useUI, useT } from "@/lib/store";
-import { toastError, useStacks } from "@/lib/hooks";
+import { expectedPorts, toastError, useStacks } from "@/lib/hooks";
 import * as api from "@/lib/api";
 import { applyAppearance, matchingPreset, effectiveHue, hslToHex } from "@/lib/appearance";
 import { detectLocalFonts, scanLocalFonts as scanFonts } from "@/lib/fonts";
@@ -70,18 +70,18 @@ import { ToolMirrorCard } from "@/components/shared/tool-mirror-card";
 import { UpdateDialog } from "@/components/shared/update-dialog";
 import { PageHeader } from "@/components/layout/app-shell";
 
-/** 可逐个覆盖的端口项（key 与 Rust PortsProfile 字段一一对应） */
+/** 端口默认值与站点和连接设置共用 expectedPorts。 */
 const PORT_FIELDS = [
-  { key: "http", label: "Nginx", fallback: { safe: 8080, standard: 80 } },
-  { key: "https", label: "Nginx (HTTPS)", fallback: { safe: 8443, standard: 443 } },
-  { key: "mysql", label: "MySQL", fallback: { safe: 23306, standard: 3306 } },
-  { key: "redis", label: "Redis", fallback: { safe: 26379, standard: 6379 } },
-  { key: "postgres", label: "PostgreSQL", fallback: { safe: 25432, standard: 5432 } },
-  { key: "mongodb", label: "MongoDB", fallback: { safe: 28017, standard: 27017 } },
-  { key: "apacheHttp", label: "Apache", fallback: { safe: 8180, standard: 8080 } },
-  { key: "apacheHttps", label: "Apache (HTTPS)", fallback: { safe: 8444, standard: 8443 } },
-  { key: "caddy", label: "Caddy", fallback: { safe: 28080, standard: 8080 } },
-  { key: "caddyHttps", label: "Caddy (HTTPS)", fallback: { safe: 28443, standard: 8445 } },
+  { key: "http", label: "Nginx" },
+  { key: "https", label: "Nginx (HTTPS)" },
+  { key: "mysql", label: "MySQL" },
+  { key: "redis", label: "Redis" },
+  { key: "postgres", label: "PostgreSQL" },
+  { key: "mongodb", label: "MongoDB" },
+  { key: "apacheHttp", label: "Apache" },
+  { key: "apacheHttps", label: "Apache (HTTPS)" },
+  { key: "caddy", label: "Caddy" },
+  { key: "caddyHttps", label: "Caddy (HTTPS)" },
 ] as const;
 
 /** 左侧分区导航：设置项多了以后，一屏铺 8 张卡很难扫读 */
@@ -200,6 +200,8 @@ export default function SettingsPage() {
   const setOnboardingOpen = useUI((s) => s.setOnboardingOpen);
   const queryClient = useQueryClient();
   const [settings, setSettings] = React.useState<AppSettings | null>(null);
+  const [portDrafts, setPortDrafts] = React.useState<Record<string, string>>({});
+  const [savingPorts, setSavingPorts] = React.useState<Record<string, boolean>>({});
   const [checking, setChecking] = React.useState(false);
   const [manifestSyncing, setManifestSyncing] = React.useState(false);
   const [dataDir, setDataDir] = React.useState("");
@@ -353,6 +355,7 @@ export default function SettingsPage() {
     }
     try {
       await api.setSetting(key, value);
+      if (key === "portProfile") refreshPortConsumers();
     } catch (e) {
       // 只在当前值仍是本次写入的值时回滚，避免较慢的旧请求覆盖用户后续的新选择。
       setSettings((current) => {
@@ -469,21 +472,43 @@ export default function SettingsPage() {
 
   const profile: "safe" | "standard" = settings.portProfile === "safe" ? "safe" : "standard";
   const overrides = settings.portOverrides ?? {};
+  const defaults = expectedPorts(profile);
+
+  function refreshPortConsumers() {
+    for (const key of ["services", "sites", "stacks"]) {
+      void queryClient.invalidateQueries({ queryKey: [key] });
+    }
+  }
 
   const setPort = async (key: string, value: number | null) => {
-    if (value !== null && (value < 1 || value > 65535 || !Number.isInteger(value))) {
-      toast.error(t("settings.ports.invalid"));
-      return;
-    }
-    const next = { ...overrides };
-    if (value === null) delete next[key];
-    else next[key] = value;
-    setSettings({ ...settings, portOverrides: next });
+    if (savingPorts[key]) return;
     try {
+      if (value === (overrides[key] ?? null)) return;
+      if (value !== null && (value < 1 || value > 65535 || !Number.isInteger(value))) {
+        toast.error(t("settings.ports.invalid"));
+        return;
+      }
+      setSavingPorts((current) => ({ ...current, [key]: true }));
       await api.setPortOverride(key, value);
+      const saved = (current: AppSettings) => {
+        const portOverrides = { ...current.portOverrides };
+        if (value === null) delete portOverrides[key];
+        else portOverrides[key] = value;
+        return { ...current, portOverrides };
+      };
+      setSettings((current) => current && saved(current));
+      queryClient.setQueryData<AppSettings>(["settings"], (current) => saved(current ?? settings));
+      refreshPortConsumers();
       toast.success(value === null ? t("settings.ports.resetDone") : t("settings.ports.saved"));
     } catch (e) {
       toastError(e);
+    } finally {
+      setSavingPorts((current) => ({ ...current, [key]: false }));
+      setPortDrafts((current) => {
+        const next = { ...current };
+        delete next[key];
+        return next;
+      });
     }
   };
 
@@ -1061,7 +1086,7 @@ export default function SettingsPage() {
                     <div className="grid grid-cols-1 sm:grid-cols-2">
                       {PORT_FIELDS.map((f, idx) => {
                         const custom = overrides[f.key];
-                        const fallback = f.fallback[profile];
+                        const fallback = defaults[f.key];
                         return (
                           <div
                             key={f.key}
@@ -1081,28 +1106,20 @@ export default function SettingsPage() {
                                 type="number"
                                 min={1}
                                 max={65535}
-                                value={custom ?? fallback}
+                                aria-label={f.label}
+                                disabled={savingPorts[f.key]}
+                                value={portDrafts[f.key] ?? custom ?? fallback}
                                 onChange={(e) => {
                                   const raw = e.target.value;
-                                  const next = { ...overrides };
-                                  if (!raw) delete next[f.key];
-                                  else next[f.key] = Number(raw);
-                                  setSettings({ ...settings, portOverrides: next });
+                                  setPortDrafts((current) => ({ ...current, [f.key]: raw }));
                                 }}
                                 onBlur={(e) => {
+                                  if (portDrafts[f.key] === undefined) return;
                                   const raw = e.target.value.trim();
-                                  if (!raw) {
-                                    if (custom != null) setPort(f.key, null);
-                                    return;
-                                  }
-                                  const n = Number(raw);
-                                  // 改回档位默认值 = 取消覆盖
-                                  if (n === fallback) {
-                                    if (custom != null) setPort(f.key, null);
-                                  } else {
-                                    setPort(f.key, n);
-                                  }
+                                  const n = e.target.validity.badInput ? NaN : raw ? Number(raw) : fallback;
+                                  void setPort(f.key, n === fallback ? null : n);
                                 }}
+                                onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
                                 className={cn(
                                   "h-7 w-24 font-mono text-[11.5px]",
                                   custom != null && "border-primary/40 text-foreground"
@@ -1113,6 +1130,8 @@ export default function SettingsPage() {
                                   size="icon-sm"
                                   variant="ghost"
                                   title={t("settings.ports.reset")}
+                                  disabled={savingPorts[f.key]}
+                                  onMouseDown={(e) => e.preventDefault()}
                                   className="text-faint hover:text-foreground"
                                   onClick={() => setPort(f.key, null)}
                                 >

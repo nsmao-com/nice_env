@@ -37,7 +37,7 @@ func (c *Core) prepareMySQL(ctx context.Context, e *serviceEntry, r *resolvedSer
 			return err
 		}
 		text := fmt.Sprintf("[mysqld]\nbasedir=%s\ndatadir=%s\nport=%d\nbind-address=127.0.0.1\nloose-mysqlx=0\ncharacter-set-server=utf8mb4\ncollation-server=utf8mb4_unicode_ci\nmax_connections=150\ninnodb_buffer_pool_size=128M\n[client]\nport=%d\ndefault-character-set=utf8mb4\n", baseText, dataText, r.port, r.port)
-		t := configTarget{spec: configSpecs[4], key: "mysql-ini@" + e.pkg.Version, path: path, program: r.program, version: e.pkg.Version}
+		t := configTarget{spec: mysqlSpec, key: "mysql-ini@" + e.pkg.Version, path: path, program: r.program, version: e.pkg.Version}
 		if err = c.writeConfigExpected(ctx, t, text, nil, true); err != nil {
 			return err
 		}

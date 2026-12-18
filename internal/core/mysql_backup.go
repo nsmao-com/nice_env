@@ -18,13 +18,14 @@ import (
 )
 
 type mysqlBackupRequest struct {
-	Engine       string   `json:"engine"`
-	Version      string   `json:"version"`
-	Databases    []string `json:"databases"`
-	OutName      *string  `json:"outName"`
-	Path         string   `json:"path"`
-	Database     *string  `json:"database"`
-	SafetyBackup *bool    `json:"safetyBackup"`
+	requireAbsent []string
+	Engine        string   `json:"engine"`
+	Version       string   `json:"version"`
+	Databases     []string `json:"databases"`
+	OutName       *string  `json:"outName"`
+	Path          string   `json:"path"`
+	Database      *string  `json:"database"`
+	SafetyBackup  *bool    `json:"safetyBackup"`
 }
 
 func (c *Core) mysqlBackupDir() (string, error) {
@@ -389,6 +390,20 @@ func (c *Core) mysqlRestore(ctx context.Context, e *serviceEntry, db *sql.DB, pa
 			}
 			saved := Path(file)
 			safety = &saved
+		}
+	}
+	if len(in.requireAbsent) > 0 {
+		// The target may have changed while the source dump or safety backup ran.
+		current, err := mysqlStrings(ctx, db, "SHOW DATABASES")
+		if err != nil {
+			return nil, err
+		}
+		for _, existing := range current {
+			for _, name := range in.requireAbsent {
+				if strings.EqualFold(existing, name) {
+					return nil, invalid("目标数据库已存在，未执行恢复，请重新扫描：" + name)
+				}
+			}
 		}
 	}
 	args := []string{"--binary-mode", "--local-infile=0", "--connect-timeout=5"}

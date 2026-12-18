@@ -154,7 +154,7 @@ func (c *Core) prepareApache(ctx context.Context, e *serviceEntry, r *resolvedSe
 	} else if !os.IsNotExist(err) {
 		return err
 	}
-	target := configTarget{spec: configSpecs[1], key: "apache-conf", path: path, program: r.program, version: e.pkg.Version}
+	target := configTarget{spec: apacheSpec, key: "apache-conf", path: path, program: r.program, version: e.pkg.Version}
 	validation, err := c.validateConfig(ctx, target, text)
 	if err != nil {
 		return err

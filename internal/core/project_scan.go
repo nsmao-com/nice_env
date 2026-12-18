@@ -329,6 +329,7 @@ func (c *Core) projectPHPCompatibility(ctx context.Context, path string) (projec
 	return r, nil
 }
 func (c *Core) registerProjectChecks() {
+	c.handle("scan_environment", c.scanEnvironment)
 	c.handle("project_php_compatibility", func(ctx context.Context, data json.RawMessage) (any, error) {
 		in, err := decode[struct {
 			Project string `json:"project"`

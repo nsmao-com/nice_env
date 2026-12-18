@@ -80,6 +80,7 @@ func (c *Core) importConfig(ctx context.Context, raw []byte) (result any, result
 	defer unlock()
 	r := configImportReport{MissingPackages: []string{}, Warnings: []string{}}
 	journal := c.newSiteJournal()
+	var proxyRoots []string
 	committed := false
 	defer func() {
 		if !committed {
@@ -160,6 +161,12 @@ func (c *Core) importConfig(ctx context.Context, raw []byte) (result any, result
 		site.ID, err = newID("site")
 		if err != nil {
 			return nil, err
+		}
+		// A proxy-only virtual host may have no DocumentRoot. Never use the
+		// source environment's installation as its project or backup scope.
+		if site.Runtime.Kind == "reverse-proxy" && site.RootDir == "" {
+			site.RootDir = Path(filepath.Join(c.Home, "www", site.ID))
+			proxyRoots = append(proxyRoots, string(site.RootDir))
 		}
 		if err = c.validateSiteForTransfer(ctx, &site, true); err != nil {
 			return nil, err
@@ -445,6 +452,19 @@ func (c *Core) importConfig(ctx context.Context, raw []byte) (result any, result
 		if err = journal.add(path, data, true); err != nil {
 			return nil, err
 		}
+	}
+	for _, dir := range proxyRoots {
+		if err = managedDirectory(c.Home, filepath.Dir(dir)); err != nil {
+			return nil, err
+		}
+		if err = os.Mkdir(dir, 0700); err != nil {
+			return nil, err
+		}
+		defer func() {
+			if !committed {
+				resultErr = errors.Join(resultErr, os.Remove(dir))
+			}
+		}()
 	}
 	if err = journal.apply(ctx); err != nil {
 		return nil, err

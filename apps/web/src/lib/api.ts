@@ -916,6 +916,20 @@ export const writeTextFile = (path: string, content: string) =>
   safe(invoke<boolean>("write_text_file", { path, content }));
 
 /* ===== 从其它环境（FlyEnv/phpStudy/ServBay/XAMPP）迁移 MySQL ===== */
+export type EnvironmentSource = "FlyEnv" | "ServBay";
+export interface EnvironmentSite {
+  domains: string[];
+  rootDir: string;
+  server: "nginx" | "apache" | "caddy";
+  php: string;
+  proxy: string;
+  https: boolean;
+  rewrite: string;
+  issue: "" | "missing" | "conflict" | "unsupported";
+}
+export interface EnvironmentScan { root: string; sites: EnvironmentSite[]; ports: number[]; packages: string[]; skipped: number }
+export const scanEnvironment = (source: EnvironmentSource, root = "") =>
+  safe(invoke<EnvironmentScan>("scan_environment", { source, root }));
 export interface SourceDb {
   name: string;
   sizeKb?: number;
@@ -927,8 +941,10 @@ export interface DatabaseImportReport {
 export const migrateListSource = (host: string, port: number, user: string, password: string, version?: string, engine: DatabaseEngine = "mysql") =>
   safe(invoke<SourceDb[]>("migrate_list_source", { host, port, user, password, version, engine }));
 export const migrateImport = (
-  host: string, port: number, user: string, password: string, databases: string[], version?: string, engine: DatabaseEngine = "mysql"
-) => safe(invoke<DatabaseImportReport>("migrate_import", { host, port, user, password, databases, version, engine }));
+  host: string, port: number, user: string, password: string, databases: string[], version?: string, engine: DatabaseEngine = "mysql",
+  newOnlyTarget?: { targetPort: number; targetPid: number }
+) => safe(invoke<DatabaseImportReport>("migrate_import", { host, port, user, password, databases, version, engine,
+  ...(newOnlyTarget && { newOnly: true, ...newOnlyTarget }) }));
 
 /* ===== DNS 一键接管（本地域名解析配套） ===== */
 export const dnsInterfaces = () => safe(invoke<string[]>("dns_interfaces"));

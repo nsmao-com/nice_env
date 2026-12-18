@@ -22,18 +22,20 @@ type configSpec struct {
 	shared                           bool
 }
 
-var configSpecs = []configSpec{
-	{"nginx-main", "nginx", "nginx.conf", "nginx", "Nginx 主配置", true},
-	{"apache-conf", "apache", "httpd.conf", "apache", "Apache 主配置", true},
-	{"php-ini", "php", "php.ini", "ini", "PHP 配置", false},
-	{"mysql-ini", "mysql", "my.ini", "ini", "MySQL 配置", false},
-	{"mariadb-ini", "mariadb", "my.ini", "ini", "MariaDB 配置", false},
-	{"redis-conf", "redis", "redis.conf", "conf", "Redis 配置", false},
-	{"postgres-conf", "postgresql", "postgresql.conf", "ini", "PostgreSQL 配置", false},
-	{"mongo-conf", "mongodb", "mongod.conf", "yaml", "MongoDB 配置", false},
-	{"qdrant-conf", "qdrant", "config.yaml", "yaml", "Qdrant 配置", false},
-	{"caddy-conf", "caddy", "Caddyfile", "caddy", "Caddy 配置", false},
-}
+var (
+	nginxSpec    = configSpec{"nginx-main", "nginx", "nginx.conf", "nginx", "Nginx 主配置", true}
+	apacheSpec   = configSpec{"apache-conf", "apache", "httpd.conf", "apache", "Apache 主配置", true}
+	phpSpec      = configSpec{"php-ini", "php", "php.ini", "ini", "PHP 配置", false}
+	mysqlSpec    = configSpec{"mysql-ini", "mysql", "my.ini", "ini", "MySQL 配置", false}
+	mariadbSpec  = configSpec{"mariadb-ini", "mariadb", "my.ini", "ini", "MariaDB 配置", false}
+	redisSpec    = configSpec{"redis-conf", "redis", "redis.conf", "conf", "Redis 配置", false}
+	postgresSpec = configSpec{"postgres-conf", "postgresql", "postgresql.conf", "ini", "PostgreSQL 配置", false}
+	mongoSpec    = configSpec{"mongo-conf", "mongodb", "mongod.conf", "yaml", "MongoDB 配置", false}
+	qdrantSpec   = configSpec{"qdrant-conf", "qdrant", "config.yaml", "yaml", "Qdrant 配置", false}
+	caddySpec    = configSpec{"caddy-conf", "caddy", "Caddyfile", "caddy", "Caddy 配置", false}
+)
+
+var configSpecs = []configSpec{nginxSpec, apacheSpec, phpSpec, mysqlSpec, mariadbSpec, redisSpec, postgresSpec, mongoSpec, qdrantSpec, caddySpec}
 
 type configTarget struct {
 	spec                        configSpec

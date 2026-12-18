@@ -190,7 +190,7 @@ func (c *Core) ensurePHPIni(ctx context.Context, e *serviceEntry, r *resolvedSer
 	if err != nil {
 		return err
 	}
-	target := configTarget{spec: configSpecs[3], key: "php-ini@" + e.pkg.Version, path: path, program: r.program, version: e.pkg.Version}
+	target := configTarget{spec: phpSpec, key: "php-ini@" + e.pkg.Version, path: path, program: r.program, version: e.pkg.Version}
 	return c.writeConfigExpected(ctx, target, text, nil, true)
 }
 

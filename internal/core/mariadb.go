@@ -27,7 +27,7 @@ func (c *Core) prepareMariaDB(ctx context.Context, e *serviceEntry, r *resolvedS
 			return err
 		}
 		text := fmt.Sprintf("[mysqld]\nbasedir=%s\ndatadir=%s\nport=%d\nbind-address=127.0.0.1\ncharacter-set-server=utf8mb4\ncollation-server=utf8mb4_unicode_ci\nmax_connections=150\ninnodb_buffer_pool_size=128M\n[client]\nport=%d\ndefault-character-set=utf8mb4\n", baseText, dataText, r.port, r.port)
-		target := configTarget{spec: configSpecs[5], key: "mariadb-ini@" + e.pkg.Version, path: config, program: r.program, version: e.pkg.Version}
+		target := configTarget{spec: mariadbSpec, key: "mariadb-ini@" + e.pkg.Version, path: config, program: r.program, version: e.pkg.Version}
 		if err = c.writeConfigExpected(ctx, target, text, nil, true); err != nil {
 			return err
 		}

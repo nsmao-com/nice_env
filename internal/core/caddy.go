@@ -164,7 +164,7 @@ func (c *Core) prepareCaddy(ctx context.Context, e *serviceEntry, r *resolvedSer
 		bind = "0.0.0.0"
 	}
 	text = fallback.ReplaceAllString(text, fmt.Sprintf("http://127.0.0.1:%d {\n    bind %s\n    respond NiceEnv\n}", options.http, bind))
-	target := configTarget{spec: configSpecs[10], key: "caddy-conf@" + e.pkg.Version, path: path, program: r.program, version: e.pkg.Version}
+	target := configTarget{spec: caddySpec, key: "caddy-conf@" + e.pkg.Version, path: path, program: r.program, version: e.pkg.Version}
 	r.siteConfigs, err = c.webSiteSnapshot("caddy")
 	if err != nil {
 		return err

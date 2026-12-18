@@ -21,6 +21,7 @@ import { CopyButton, EmptyState } from "@/components/shared/misc";
 import { PageHeader } from "@/components/layout/app-shell";
 import { SiteDetailSheet } from "@/components/sites/site-detail";
 import { ProjectScannerDialog } from "@/components/sites/project-scanner";
+import { EnvironmentImportButton } from "@/components/shared/environment-import";
 import { SiteBulkActions } from "@/components/sites/site-bulk-actions";
 import { SiteNetworkDialog } from "@/components/sites/site-network";
 import { SiteShareDialog } from "@/components/shared/tunnel-panel";
@@ -149,6 +150,7 @@ export default function SitesPage() {
               <RefreshCw className={isFetching ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"} />
               <span className="hidden sm:inline">{t("sites.refresh")}</span>
             </Button>
+            <EnvironmentImportButton />
             {/* 已有项目的人多半不想手填表单，先给「扫一下」这条路 */}
             <Button variant="secondary" onClick={() => setScanOpen(true)}>
               <FolderSearch className="h-3.5 w-3.5" /> {t("scanner.scan")}

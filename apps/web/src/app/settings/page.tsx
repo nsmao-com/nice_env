@@ -3,6 +3,7 @@
 import { version as bundledAppVersion } from "../../../package.json";
 
 import * as React from "react";
+import { EnvironmentImportButton } from "@/components/shared/environment-import";
 import { toast } from "sonner";
 import { useTheme } from "next-themes";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -1280,6 +1281,7 @@ export default function SettingsPage() {
                 </CardHeader>
                 <CardContent className="flex flex-col gap-3">
                   <p className="text-[11.5px] text-faint">{t("settings.backup.hint")}</p>
+                  <div><EnvironmentImportButton detailed /></div>
 
                   {/* 常驻投放区：提示「这里可以拖」 */}
                   <div

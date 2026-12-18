@@ -22,7 +22,7 @@ import (
 	"niceenv/internal/process"
 )
 
-var version = "2.0.23-dev"
+var version = "2.0.24-dev"
 
 func main() {
 	if handled, err := process.RunConsoleHelper(os.Args[1:]); handled {

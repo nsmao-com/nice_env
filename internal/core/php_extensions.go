@@ -83,7 +83,7 @@ func (c *Core) phpTarget(ctx context.Context, version string) (*serviceEntry, *r
 	if err = c.ensurePHPIni(ctx, e, r); err != nil {
 		return nil, nil, configTarget{}, err
 	}
-	t := configTarget{spec: configSpecs[3], key: "php-ini@" + e.pkg.Version, path: filepath.Join(r.etc, "php.ini"), program: r.program, version: e.pkg.Version}
+	t := configTarget{spec: phpSpec, key: "php-ini@" + e.pkg.Version, path: filepath.Join(r.etc, "php.ini"), program: r.program, version: e.pkg.Version}
 	return e, r, t, nil
 }
 func phpModules(ctx context.Context, r *resolvedService, ini string) (map[string]bool, string, error) {

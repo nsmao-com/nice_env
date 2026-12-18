@@ -632,8 +632,8 @@ func (c *Core) applySiteNetwork(ctx context.Context, data json.RawMessage) (any,
 			if err != nil {
 				return err
 			}
-			index := map[string]int{"nginx": 0, "apache": 1, "caddy": 10}[in.Server]
-			target := configTarget{spec: configSpecs[index], key: configSpecs[index].kind, path: main, program: resolved.program, version: e.pkg.Version}
+			spec := map[string]configSpec{"nginx": nginxSpec, "apache": apacheSpec, "caddy": caddySpec}[in.Server]
+			target := configTarget{spec: spec, key: spec.kind, path: main, program: resolved.program, version: e.pkg.Version}
 			validation, err := c.validateConfig(ctx, target, text)
 			if err != nil {
 				return err

@@ -18,13 +18,16 @@ import (
 )
 
 type sourceDatabaseRequest struct {
-	Host      string   `json:"host"`
-	Port      int      `json:"port"`
-	User      string   `json:"user"`
-	Password  string   `json:"password"`
-	Version   string   `json:"version"`
-	Engine    string   `json:"engine"`
-	Databases []string `json:"databases"`
+	Host       string   `json:"host"`
+	Port       int      `json:"port"`
+	User       string   `json:"user"`
+	Password   string   `json:"password"`
+	Version    string   `json:"version"`
+	Engine     string   `json:"engine"`
+	Databases  []string `json:"databases"`
+	NewOnly    bool     `json:"newOnly"`
+	TargetPort int      `json:"targetPort"`
+	TargetPID  int      `json:"targetPid"`
 }
 type sourceDatabase struct {
 	Name   string `json:"name"`
@@ -103,6 +106,14 @@ func (c *Core) registerDatabaseImport() {
 		e, err := c.selectedMySQL(ctx, in.Engine, in.Version)
 		if err != nil {
 			return nil, err
+		}
+		if in.NewOnly {
+			c.services.mu.RLock()
+			status := cloneStatus(e)
+			c.services.mu.RUnlock()
+			if status.State != "running" || status.Port != in.TargetPort || len(status.PIDs) == 0 || status.PIDs[0] != in.TargetPID || in.Host != "127.0.0.1" || in.Port == status.Port {
+				return nil, invalid("来源与目标端口相同，或目标实例已变化，请重新连接来源")
+			}
 		}
 		password, found, err := c.Store.setting(ctx, mysqlPasswordKey(e))
 		if err != nil {
@@ -211,7 +222,11 @@ func (c *Core) registerDatabaseImport() {
 				c.emit("migration://progress", map[string]string{"database": name, "state": "importing"})
 			}
 		}
-		_, restoreErr := c.mysqlRestore(ctx, e, target, password, mysqlBackupRequest{Path: pending.Name()})
+		restore := mysqlBackupRequest{Path: pending.Name()}
+		if in.NewOnly {
+			restore.requireAbsent = in.Databases
+		}
+		_, restoreErr := c.mysqlRestore(ctx, e, target, password, restore)
 		imported := []string{}
 		failed := [][2]string{}
 		for _, name := range in.Databases {

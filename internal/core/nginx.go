@@ -345,7 +345,7 @@ func (c *Core) prepareNginx(ctx context.Context, e *serviceEntry, r *resolvedSer
 	if err != nil {
 		return err
 	}
-	target := configTarget{spec: configSpecs[0], key: "nginx-main", path: path, program: r.program, version: e.pkg.Version}
+	target := configTarget{spec: nginxSpec, key: "nginx-main", path: path, program: r.program, version: e.pkg.Version}
 	validation, err := c.validateConfig(ctx, target, updated)
 	if err != nil {
 		return err
@@ -561,7 +561,7 @@ func (c *Core) reloadNginxPools(ctx context.Context) error {
 	if err != nil {
 		current, readErr := readConfigText(path)
 		if readErr == nil {
-			target := configTarget{spec: configSpecs[0], key: "nginx-main", path: path, program: r.program, version: e.pkg.Version}
+			target := configTarget{spec: nginxSpec, key: "nginx-main", path: path, program: r.program, version: e.pkg.Version}
 			if restoreErr := c.writeConfig(context.Background(), target, previous, &current); restoreErr != nil {
 				return &AppError{Code: "NGINX_RELOAD_ROLLBACK_FAILED", Message: "Nginx 加载失败且原配置恢复失败，请检查配置备份", Detail: err.Error() + "; " + restoreErr.Error()}
 			}

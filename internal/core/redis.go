@@ -372,7 +372,7 @@ func (c *Core) prepareRedis(ctx context.Context, e *serviceEntry, r *resolvedSer
 		if err != nil {
 			return "", err
 		}
-		target := configTarget{spec: configSpecs[6], key: "redis-conf@" + e.pkg.Version, path: path, program: r.program, version: e.pkg.Version}
+		target := configTarget{spec: redisSpec, key: "redis-conf@" + e.pkg.Version, path: path, program: r.program, version: e.pkg.Version}
 		if err = c.writeConfigExpected(ctx, target, text, nil, true); err != nil {
 			return "", err
 		}

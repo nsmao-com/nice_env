@@ -1,6 +1,6 @@
 {
-  "revision": 18,
-  "updated": "2026-12-16",
+  "revision": 19,
+  "updated": "2026-12-18",
   "note": "macOS 清单（arm64/x64）；已核对所列包的官方来源。新增 Intel 套件已核对实际 Mach-O 架构、入口及 SHA256，运行兼容性仍需对应 macOS 验证；MySQL 8.4.11 的官方构建要求 macOS 15。PHP/Nginx 尚无已验收的 macOS 二进制，候选源见 README「在 macOS 上构建」章节。",
   "packages": [
     {
@@ -788,43 +788,6 @@
       }
     },
     {
-      "id": "mihomo",
-      "version": "1.19.10",
-      "category": "tool",
-      "displayName": "mihomo (Clash 内核)",
-      "description": "代理内核：规则分流 / 全局 / 直连，节点测速与系统代理",
-      "homepage": "https://github.com/MetaCubeX/mihomo",
-      "os": [
-        "macos"
-      ],
-      "arch": [
-        "arm64"
-      ],
-      "kind": "targz",
-      "url": "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.10/mihomo-darwin-arm64-v1.19.10.gz",
-      "sha256": "3d4533130f2357f49cdb01e1b49f392cda2e2fe2e50b60bc72471e0ecf442259",
-      "sizeBytes": 10676180,
-      "entry": "mihomo-darwin-arm64-v1.19.10",
-      "defaultPort": 17890,
-      "run": {
-        "args": [
-          "-d",
-          "{root}",
-          "-f",
-          "{etc}/config.yaml"
-        ],
-        "singleInstance": true
-      },
-      "versionSource": {
-        "kind": "github",
-        "repo": "MetaCubeX/mihomo",
-        "tagPrefix": "v",
-        "assetMatch": "^mihomo-darwin-arm64-v[\\d.]+\\.gz$",
-        "entryTemplate": "mihomo-darwin-arm64-v{version}",
-        "maxVersions": 200
-      }
-    },
-    {
       "id": "node",
       "version": "22.14.0",
       "category": "runtime",
@@ -1063,43 +1026,6 @@
       }
     },
     {
-      "id": "mihomo",
-      "version": "1.19.11",
-      "category": "tool",
-      "displayName": "mihomo 1.19",
-      "description": "Clash Meta 内核 1.19（最新）",
-      "homepage": "https://github.com/MetaCubeX/mihomo",
-      "os": [
-        "macos"
-      ],
-      "arch": [
-        "arm64"
-      ],
-      "kind": "targz",
-      "url": "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.11/mihomo-darwin-arm64-v1.19.11.gz",
-      "sha256": "4cbf130a2433e96f4255e448be19146dab70603d1268408d17efbf9d68fcbfa0",
-      "sizeBytes": 10688005,
-      "entry": "mihomo-darwin-arm64-v1.19.11",
-      "defaultPort": 17890,
-      "run": {
-        "args": [
-          "-d",
-          "{root}",
-          "-f",
-          "{etc}/config.yaml"
-        ],
-        "singleInstance": true
-      },
-      "versionSource": {
-        "kind": "github",
-        "repo": "MetaCubeX/mihomo",
-        "tagPrefix": "v",
-        "assetMatch": "^mihomo-darwin-arm64-v[\\d.]+\\.gz$",
-        "entryTemplate": "mihomo-darwin-arm64-v{version}",
-        "maxVersions": 200
-      }
-    },
-    {
       "id": "composer",
       "version": "2.10.3",
       "category": "tool",
@@ -1192,43 +1118,6 @@
         "maxVersions": 200
       },
       "sha256": "ee215d57e0ec269c60cc9ceca68e6bda321ba9ee5afe24f4b0988703c2d87d12"
-    },
-    {
-      "id": "mihomo",
-      "version": "1.19.31",
-      "category": "tool",
-      "displayName": "mihomo (Clash 内核)",
-      "description": "代理内核：规则分流 / 全局 / 直连，节点测速与系统代理",
-      "homepage": "https://github.com/MetaCubeX/mihomo",
-      "os": [
-        "macos"
-      ],
-      "arch": [
-        "arm64"
-      ],
-      "kind": "targz",
-      "url": "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.31/mihomo-darwin-arm64-v1.19.31.gz",
-      "sizeBytes": 20701178,
-      "entry": "mihomo-darwin-arm64-v1.19.31",
-      "defaultPort": 17890,
-      "run": {
-        "args": [
-          "-d",
-          "{root}",
-          "-f",
-          "{etc}/config.yaml"
-        ],
-        "singleInstance": true
-      },
-      "versionSource": {
-        "kind": "github",
-        "repo": "MetaCubeX/mihomo",
-        "tagPrefix": "v",
-        "assetMatch": "^mihomo-darwin-arm64-v[\\d.]+\\.gz$",
-        "entryTemplate": "mihomo-darwin-arm64-v{version}",
-        "maxVersions": 200
-      },
-      "sha256": "d131f44b3deb2a8356f7ac75048ad67a10d53243323951c4f3cda7b672922963"
     },
     {
       "id": "mongodb",
@@ -1393,43 +1282,6 @@
         "dataDir": "mongodb"
       },
       "sha256": "45b4a7913c1384d4b3ce32c81630a5c0e1993de2f6119f511995ec2324dec5c9"
-    },
-    {
-      "id": "mihomo",
-      "version": "1.19.31",
-      "category": "tool",
-      "displayName": "mihomo (Clash 内核)",
-      "description": "代理内核：规则分流 / 全局 / 直连，节点测速与系统代理",
-      "homepage": "https://github.com/MetaCubeX/mihomo",
-      "os": [
-        "macos"
-      ],
-      "arch": [
-        "x64"
-      ],
-      "kind": "targz",
-      "url": "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.31/mihomo-darwin-amd64-v1.19.31.gz",
-      "sizeBytes": 22216816,
-      "entry": "mihomo-darwin-amd64-v1.19.31",
-      "defaultPort": 17890,
-      "run": {
-        "args": [
-          "-d",
-          "{root}",
-          "-f",
-          "{etc}/config.yaml"
-        ],
-        "singleInstance": true
-      },
-      "versionSource": {
-        "kind": "github",
-        "repo": "MetaCubeX/mihomo",
-        "tagPrefix": "v",
-        "assetMatch": "^mihomo-darwin-amd64-v[\\d.]+\\.gz$",
-        "entryTemplate": "mihomo-darwin-amd64-v{version}",
-        "maxVersions": 200
-      },
-      "sha256": "3546681ebef3415e5dcbe7210a61aa80748136e95e6552768fd883df345508ed"
     },
     {
       "id": "go",

@@ -271,12 +271,6 @@ func (c *Core) startServiceAttempt(ctx context.Context, e *serviceEntry, automat
 			return err
 		}
 	}
-	if e.pkg.ID == "mihomo" {
-		if err = c.prepareMihomo(ctx, e, r); err != nil {
-			c.serviceError(e, err)
-			return err
-		}
-	}
 	if e.pkg.ID == "php" {
 		if err = c.preparePHP(ctx, e, r); err != nil {
 			c.serviceError(e, err)
@@ -368,7 +362,7 @@ func (c *Core) startServiceAttempt(ctx context.Context, e *serviceEntry, automat
 	life, cancel := context.WithCancel(context.Background())
 	c.services.mu.Lock()
 	e.status.State = "starting"
-	if e.pkg.ID == "qdrant" || e.pkg.ID == "mihomo" {
+	if e.pkg.ID == "qdrant" {
 		e.status.Port = r.port
 	}
 	e.status.LastError = nil
@@ -376,7 +370,7 @@ func (c *Core) startServiceAttempt(ctx context.Context, e *serviceEntry, automat
 	c.services.mu.Unlock()
 	spec := process.Spec{Program: r.program, Args: r.args, Directory: r.cwd, Environment: r.env, RemoveEnvironment: r.removeEnvironment, Stdout: log, Stderr: log}
 	switch e.pkg.ID {
-	case "nats", "rnacos", "etcd", "mailpit", "temporal-cli", "zincsearch", "qdrant", "mongodb", "sftpgo", "mihomo", "tomcat", "neo4j", "elasticsearch", "frankenphp", "meilisearch", "rustfs":
+	case "nats", "rnacos", "etcd", "mailpit", "temporal-cli", "zincsearch", "qdrant", "mongodb", "sftpgo", "tomcat", "neo4j", "elasticsearch", "frankenphp", "meilisearch", "rustfs":
 		spec.ConsoleSignals = true
 		spec.ConsoleInterrupt = true
 	case "minio", "coredns", "rabbitmq":
@@ -578,7 +572,7 @@ func (c *Core) waitServiceReady(ctx context.Context, e *serviceEntry, r *resolve
 		}
 		wanted := map[int]bool{r.port: true}
 		switch e.pkg.ID {
-		case "php", "consul", "minio", "qdrant", "mihomo", "neo4j", "rabbitmq", "elasticsearch", "etcd", "mailpit", "temporal-cli", "rustfs":
+		case "php", "consul", "minio", "qdrant", "neo4j", "rabbitmq", "elasticsearch", "etcd", "mailpit", "temporal-cli", "rustfs":
 			for _, port := range r.ports {
 				wanted[port] = true
 			}
@@ -662,11 +656,6 @@ func (c *Core) stopOwned(ctx context.Context, e *serviceEntry, force bool) error
 	}
 	if e.pkg.ID == "coredns" {
 		if err := c.restoreDNSBeforeStop(ctx); err != nil {
-			return err
-		}
-	}
-	if e.pkg.ID == "mihomo" {
-		if err := c.setProxySystem(ctx, false); err != nil {
 			return err
 		}
 	}

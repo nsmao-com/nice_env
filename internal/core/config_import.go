@@ -22,7 +22,6 @@ type configImportReport struct {
 	Sites           int      `json:"sites"`
 	SkippedSites    int      `json:"skippedSites"`
 	Settings        int      `json:"settings"`
-	ProxyProfiles   int      `json:"proxyProfiles"`
 	Stacks          int      `json:"stacks"`
 	CertAutomations int      `json:"certAutomations"`
 	CertMonitors    int      `json:"certMonitors"`
@@ -67,7 +66,7 @@ func (c *Core) importConfig(ctx context.Context, raw []byte) (result any, result
 	if json.Unmarshal(raw, &b) != nil || b.Format != "niceservbay/backup-v1" {
 		return nil, &AppError{Code: "BAD_BACKUP", Message: "不是有效的 NiceEnv 配置备份"}
 	}
-	if len(b.Sites) > 2000 || len(b.Settings) > 2000 || len(b.Packages) > 5000 || len(b.ProxyProfiles) > 1000 || len(b.Stacks) > 1000 || len(b.CertAutomations) > 1000 || len(b.CertMonitors) > 2000 {
+	if len(b.Sites) > 2000 || len(b.Settings) > 2000 || len(b.Packages) > 5000 || len(b.Stacks) > 1000 || len(b.CertAutomations) > 1000 || len(b.CertMonitors) > 2000 {
 		return nil, invalid("备份条目数量超过限制")
 	}
 	if !c.certAuto.mu.TryLock() {
@@ -249,6 +248,10 @@ func (c *Core) importConfig(ctx context.Context, raw []byte) (result any, result
 		if s.Name == "" || len(s.Name) > 512 || len(s.Description) > 8192 || len(s.Items) == 0 || len(s.Items) > 200 {
 			return nil, invalid("备份服务栈无效")
 		}
+		s.Items = activeStackItems(s.Items)
+		if len(s.Items) == 0 {
+			continue
+		}
 		for i, item := range s.Items {
 			if item.ServiceID == "" || len(item.ServiceID) > 200 || strings.ContainsAny(item.ServiceID, "\x00\r\n") {
 				return nil, invalid("服务栈服务标识无效")
@@ -266,12 +269,6 @@ func (c *Core) importConfig(ctx context.Context, raw []byte) (result any, result
 		s.CreatedAt = now
 		s.UpdatedAt = now
 		stacks = append(stacks, s)
-	}
-	for _, p := range b.ProxyProfiles {
-		u, e := url.Parse(p[1])
-		if strings.TrimSpace(p[0]) == "" || len(p[0]) > 512 || len(p[1]) > 8192 || e != nil || u.Hostname() == "" || (u.Scheme != "https" && u.Scheme != "http") || u.User != nil {
-			return nil, invalid("代理订阅名称或地址无效")
-		}
 	}
 	monitors := []certMonitor{}
 	for _, raw := range b.CertMonitors {
@@ -389,23 +386,6 @@ func (c *Core) importConfig(ctx context.Context, raw []byte) (result any, result
 		}
 		r.Stacks++
 	}
-	for _, p := range b.ProxyProfiles {
-		var n int
-		if err = tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM proxy_profiles WHERE url=?", p[1]).Scan(&n); err != nil {
-			return nil, err
-		}
-		if n > 0 {
-			continue
-		}
-		id, e := newID("sub")
-		if e != nil {
-			return nil, e
-		}
-		if _, err = tx.ExecContext(ctx, "INSERT INTO proxy_profiles(id,name,url,active,added_at) VALUES(?,?,?,0,?)", id, p[0], p[1], now); err != nil {
-			return nil, err
-		}
-		r.ProxyProfiles++
-	}
 	// Existing imported tasks remain paused and no source execution state is trusted.
 	for _, a := range automations {
 		var n int
@@ -443,6 +423,9 @@ func (c *Core) importConfig(ctx context.Context, raw []byte) (result any, result
 	}
 	missing := map[string]bool{}
 	for _, p := range b.Packages {
+		if retiredPackage(p[0]) {
+			continue
+		}
 		var n int
 		if err = tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM installed WHERE id=? AND version=?", p[0], p[1]).Scan(&n); err != nil {
 			return nil, err

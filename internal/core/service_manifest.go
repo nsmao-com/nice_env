@@ -151,7 +151,7 @@ func (c *Core) prepareManifestService(ctx context.Context, e *serviceEntry, r *r
 		return nil
 	}
 	switch e.pkg.ID {
-	case "php", "nginx", "redis", "apache", "caddy", "postgresql", "coredns", "qdrant", "mongodb", "mihomo", "rabbitmq", "tomcat", "neo4j", "elasticsearch", "sftpgo", "minio", "consul":
+	case "php", "nginx", "redis", "apache", "caddy", "postgresql", "coredns", "qdrant", "mongodb", "rabbitmq", "tomcat", "neo4j", "elasticsearch", "sftpgo", "minio", "consul":
 		return nil
 	}
 	run := e.pkg.Run

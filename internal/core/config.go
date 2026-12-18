@@ -25,7 +25,6 @@ type configSpec struct {
 var configSpecs = []configSpec{
 	{"nginx-main", "nginx", "nginx.conf", "nginx", "Nginx 主配置", true},
 	{"apache-conf", "apache", "httpd.conf", "apache", "Apache 主配置", true},
-	{"mihomo-config", "mihomo", "config.yaml", "yaml", "Mihomo 配置", true},
 	{"php-ini", "php", "php.ini", "ini", "PHP 配置", false},
 	{"mysql-ini", "mysql", "my.ini", "ini", "MySQL 配置", false},
 	{"mariadb-ini", "mariadb", "my.ini", "ini", "MariaDB 配置", false},

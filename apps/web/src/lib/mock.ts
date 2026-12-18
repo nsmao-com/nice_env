@@ -57,9 +57,6 @@ import type {
   BulkSelectionSummary,
   SiteBulkReport,
   ToolMirrorStatus,
-  ProxyProfile,
-  ProxyGroupView,
-  ProxyStatusInfo,
   AppSettings,
   CreateSiteInput,
 } from "@nsb/schema";
@@ -373,8 +370,6 @@ function ownPorts(): [string, string, number][] {
     ["postgresql", "PostgreSQL", merged.postgres],
     ["mongodb", "MongoDB", merged.mongodb],
     ["redis", "Redis", merged.redis],
-    ["mihomo", "mihomo 混合端口", 17890],
-    ["mihomo", "mihomo 控制端口", 19090],
   ];
 }
 
@@ -641,7 +636,6 @@ function seedCertAutos() {
 const databases = new Map<string, DatabaseInfo>();
 const dbUsers = new Map<string, DbUserInfo>();
 const mockUserPasswordRevisions = new Map<string, string>();
-const proxyProfiles = new Map<string, ProxyProfile>();
 const cronJobs = new Map<string, { id: string; name: string; command: string; intervalMin: number; enabled: boolean; createdAt: number; lastRunAt: number | null; lastExit: string | null; lastOutput: string | null }>();
 const mockRedisConnections = new Map<string, { username: string; password: string }>();
 const mockPostgresConnections = new Map<string, { password: string; saved: string; passwordRequired: boolean }>();
@@ -948,14 +942,6 @@ function seed() {
     uptimeSec: 4510,
     category: "cache",
   });
-  mk({
-    id: "mihomo",
-    label: "mihomo (Clash)",
-    state: "stopped",
-    port: 17890,
-    version: "1.19.0",
-    category: "tool",
-  });
 
   sites.set("site-1", {
     id: "site-1",
@@ -1071,7 +1057,6 @@ function seed() {
   dbUsers.set("u1", { username: "shop_user", host: "127.0.0.1", grants: "ALL ON laravel_shop.*" });
   dbUsers.set("u2", { username: "root", host: "localhost", grants: "ALL PRIVILEGES" });
 
-  proxyProfiles.set("p1", { id: "p1", name: "默认 DIRECT", url: "builtin://direct", active: true, addedAt: now() - 86400_000 });
   hostsManaged.set("shop.test", ["127.0.0.1"]);
   hostsManaged.set("admin.test", ["127.0.0.1"]);
   hostsManaged.set("api.test", ["127.0.0.1"]);
@@ -1240,33 +1225,6 @@ const previewSource = [{ name: "legacy_app", tables: 5, sizeKb: 128 }, { name: "
 
 /* ---------- 命令实现 ---------- */
 
-const proxyGroups: ProxyGroupView[] = [
-  {
-    name: "PROXY",
-    type: "Selector",
-    now: "🇭🇰 香港 01",
-    nodes: [
-      { name: "🇭🇰 香港 01", type: "Shadowsocks", alive: true, history: [86, 92, 88] },
-      { name: "🇭🇰 香港 02", type: "Vmess", alive: true, history: [120, 115, 130] },
-      { name: "🇯🇵 日本 01", type: "Trojan", alive: true, history: [156, 149] },
-      { name: "🇺🇸 美国 01", type: "Shadowsocks", alive: false, history: [] },
-    ],
-  },
-  {
-    name: "AUTO",
-    type: "URLTest",
-    now: "🇭🇰 香港 01",
-    nodes: [
-      { name: "🇭🇰 香港 01", type: "Shadowsocks", alive: true, history: [86] },
-      { name: "🇯🇵 日本 01", type: "Trojan", alive: true, history: [156] },
-    ],
-  },
-];
-
-let proxyRunning = false;
-let systemProxyOn = false;
-let proxyMode: "rule" | "global" | "direct" = "rule";
-
 const configPreviewContent = new Map<string, string>();
 const configPreviewHistory: (ConfigBackup & { content: string })[] = [];
 
@@ -1322,7 +1280,6 @@ max_connections = 100
 operationProfiling:
   mode: off
 `;
-    case "mihomo-config": return "mixed-port: 17890\nmode: rule\n";
     case "qdrant-conf": return `log_level: INFO
 service:
   host: 127.0.0.1
@@ -1402,7 +1359,6 @@ async function performServiceAction(action: "start_service" | "stop_service" | "
       await delay(500);
       service.state = "stopped";
       service.pids = [];
-      if (id === "mihomo") proxyRunning = false;
     }
     stopping = false;
     if (action !== "stop_service" && service.state !== "running") {
@@ -1429,7 +1385,6 @@ async function performServiceAction(action: "start_service" | "stop_service" | "
       serviceRunRevisions.set(id, (serviceRunRevisions.get(id) ?? 0) + 1);
       service.pids = [Math.floor(Math.random() * 40000) + 1000];
       service.uptimeSec = 0;
-      if (id === "mihomo") proxyRunning = true;
     }
     if (action === "restart_service" || beforeState !== service.state) {
       pushMockServiceHistory(id, action === "restart_service" ? "Restarted" : action === "start_service" ? "Stopped → Running" : "Running → Stopped");
@@ -2317,7 +2272,7 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
         const base = id.split("@")[0];
         if (["mysql", "mariadb", "redis", "postgresql", "mongodb", "memcached", "qdrant", "neo4j", "rabbitmq", "elasticsearch", "meilisearch", "zincsearch", "minio", "rustfs", "consul", "etcd", "r-nacos", "temporal"].includes(base)) return 0;
         if (["php", "node", "python", "go", "java", "dotnet", "bun", "deno", "ruby", "rust", "zig", "flutter", "perl", "erlang", "ollama"].includes(base)) return 1;
-        if (["nginx", "apache", "caddy", "frankenphp", "tomcat", "roadrunner", "mihomo"].includes(base)) return 2;
+        if (["nginx", "apache", "caddy", "frankenphp", "tomcat", "roadrunner"].includes(base)) return 2;
         return 3;
       };
       const order = [...ids].sort((a, b) => action === "stop" ? tier(b) - tier(a) : tier(a) - tier(b));
@@ -2782,7 +2737,6 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
       const definitions = [
         ["nginx", "nginx-main", "Nginx 主配置", "nginx.conf", "nginx"],
         ["apache", "apache-conf", "Apache 主配置", "httpd.conf", "apache"],
-        ["mihomo", "mihomo-config", "Mihomo 配置", "config.yaml", "yaml"],
         ["caddy", "caddy-conf", "Caddyfile", "Caddyfile", "caddy"],
         ["php", "php-ini", "php.ini", "php.ini", "ini"],
         ["mysql", "mysql-ini", "my.ini", "my.ini", "ini"],
@@ -2796,7 +2750,7 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
       const files: ConfigFileInfo[] = [];
       for (const [id, base, label, filename, language] of definitions) {
         let versions = installed.filter((p) => p.id === id).sort((a, b) => cmpVersionDesc(a.version, b.version));
-        const shared = id === "nginx" || id === "apache" || id === "mihomo";
+        const shared = id === "nginx" || id === "apache";
         if (shared && versions.length) versions = [versions.find((p) => p.active) ?? versions[0]];
         for (const pkg of versions) {
           const kind = shared ? base : `${base}@${pkg.version}`;
@@ -2850,7 +2804,7 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
           if (["php-ini", "mysql-ini"].includes(kind) && !t.includes("=")) {
             issues.push({ line: i + 1, severity: "error", message: "配置项需要使用 key=value 格式" });
           }
-          if (["mongo-conf", "qdrant-conf", "mihomo-config"].includes(kind) && raw.startsWith("\t")) {
+          if (["mongo-conf", "qdrant-conf"].includes(kind) && raw.startsWith("\t")) {
             issues.push({ line: i + 1, severity: "error", message: "YAML 不允许用 Tab 缩进，请改成空格" });
           }
           return;
@@ -3110,7 +3064,7 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
       const serviceId = String(args?.serviceId ?? "");
       const base = serviceId.split("@")[0];
       if (!services.has(serviceId) && !services.has(base)) throw { code: "UNKNOWN_SERVICE", message: "服务未注册或已卸载" };
-      if (["nginx", "apache", "php", "mysql", "postgresql", "mongodb", "redis", "mihomo"].includes(base)) {
+      if (["nginx", "apache", "php", "mysql", "postgresql", "mongodb", "redis"].includes(base)) {
         throw { code: "SERVICE_DATA_DIR_UNSUPPORTED", message: "该服务的数据目录请在对应管理页打开" };
       }
       return `C:\\Users\\Demo\\AppData\\Local\\NiceEnv\\data\\${base}` as T;
@@ -3218,108 +3172,6 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
       if (args?.useExisting && password !== state.password) throw { code: "MYSQL_AUTH_REQUIRED", message: "密码验证失败，本机记录未修改" };
       if (!args?.useExisting) state.password = password;
       state.savedPassword = password; service.state = "running"; return true as T;
-    }
-    case "proxy_status":
-      return {
-        running: proxyRunning,
-        mixedPort: 17890,
-        controllerPort: 19090,
-        mode: proxyMode,
-        systemProxyEnabled: systemProxyOn,
-        version: "v1.19.10",
-      } as ProxyStatusInfo as T;
-    case "proxy_start": {
-      proxyRunning = true;
-      return true as T;
-    }
-    case "proxy_stop": {
-      proxyRunning = false;
-      systemProxyOn = false;
-      return true as T;
-    }
-    case "proxy_set_system": {
-      if (args!.enabled && !proxyRunning) {
-        throw { code: "PROXY_NOT_RUNNING", message: "mihomo 尚未运行，不能开启系统代理" };
-      }
-      systemProxyOn = args!.enabled as boolean;
-      return true as T;
-    }
-    case "proxy_set_mode": {
-      if (!["rule", "global", "direct"].includes(String(args?.mode))) throw { code: "BAD_PROXY_MODE", message: "代理模式无效" };
-      proxyMode = args!.mode as "rule" | "global" | "direct";
-      return true as T;
-    }
-    case "proxy_profiles":
-      return Array.from(proxyProfiles.values()) as T;
-    case "proxy_activate_profile": {
-      const id = args?.id as string | undefined;
-      const profile = id ? proxyProfiles.get(id) : undefined;
-      if (!profile) throw { code: "PROFILE_NOT_FOUND", message: "找不到代理订阅" };
-      for (const item of proxyProfiles.values()) item.active = item.id === id;
-      return true as T;
-    }
-    case "proxy_delete_profile": {
-      const id = args?.id as string | undefined;
-      const profile = id ? proxyProfiles.get(id) : undefined;
-      if (!profile) throw { code: "PROFILE_NOT_FOUND", message: "找不到代理订阅" };
-      if (profile.active) throw { code: "PROFILE_ACTIVE", message: "当前订阅正在使用，请先切换到其它订阅" };
-      proxyProfiles.delete(id!);
-      return true as T;
-    }
-    case "proxy_import": {
-      const name = String(args?.name ?? "").trim();
-      const url = String(args?.url ?? "").trim();
-      if (!name || [...name].length > 128 || /[\x00-\x1f\x7f]/.test(name)) throw { code: "BAD_PROFILE_NAME", message: "订阅名称无效" };
-      try {
-        const parsed = new URL(url);
-        if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password || url.length > 8192) throw new Error();
-      } catch { throw { code: "BAD_SUBSCRIPTION_URL", message: "请输入完整的 HTTP 或 HTTPS 订阅地址" }; }
-      const p: ProxyProfile = {
-        id: uid(),
-        name,
-        url,
-        active: false,
-        addedAt: now(),
-      };
-      proxyProfiles.set(p.id, p);
-      return p as T;
-    }
-    case "proxy_nodes":
-      return structuredClone(proxyGroups) as T;
-    case "proxy_select_node": {
-      if (!proxyRunning) throw { code: "PROXY_NOT_RUNNING", message: "mihomo 尚未运行" };
-      const group = proxyGroups.find((item) => item.name === args?.group);
-      if (!group || group.type !== "Selector" || !group.nodes.some((node) => node.name === args?.node)) {
-        throw { code: "SELECT_FAILED", message: "只能选择手动策略组中的有效节点" };
-      }
-      group.now = args!.node as string;
-      return true as T;
-    }
-    case "proxy_delay_test": {
-      await delay(800);
-      return Math.floor(60 + Math.random() * 220) as T;
-    }
-    case "proxy_connections": {
-      const total = proxyRunning ? 128 + Math.floor(Math.random() * 40) : 0;
-      return {
-        downloadTotal: proxyRunning ? 8 * 1024 * 1024 * 1024 + total * 913 : 0,
-        uploadTotal: proxyRunning ? 640 * 1024 * 1024 + total * 231 : 0,
-        connections: proxyRunning
-          ? [
-              { id: uid(), upload: 91300, download: 41_300_000, start: 't', chains: ['🇭🇰 香港 01', 'PROXY'], metadata: { type: 'HTTPS', host: 'www.youtube.com', destinationIP: '142.250.7.106', destinationPort: '443' } },
-              { id: uid(), upload: 51200, download: 18_800_000, start: 't', chains: ['🇯🇵 日本 01', 'PROXY'], metadata: { type: 'TLS', host: 'api.openai.com', destinationIP: '104.18.33.45', destinationPort: '443' } },
-              { id: uid(), upload: 22000, download: 2_300_000, start: 't', chains: ['DIRECT'], metadata: { type: 'HTTP', host: 'cn.bing.com', destinationIP: '202.89.233.100', destinationPort: '80' } },
-            ]
-          : [],
-      } as T;
-    }
-    case "proxy_update_profile": {
-      const pid = args!.id as string;
-      const old = proxyProfiles.get(pid);
-      if (!old) throw { code: "PROFILE_NOT_FOUND", message: "找不到代理订阅" };
-      if (old.url.startsWith("builtin:")) throw { code: "BAD_SUBSCRIPTION_URL", message: "内置配置无需下载更新" };
-      proxyProfiles.set(pid, { ...old });
-      return true as T;
     }
     case "cron_jobs":
       return structuredClone([...cronJobs.values()]) as T;
@@ -4077,7 +3929,6 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
         sites: 0,
         skippedSites: 0,
         settings: 0,
-        proxyProfiles: 0,
         stacks: 0,
         certAutomations: 0, certMonitors: 0,
         missingPackages: [],
@@ -4097,7 +3948,6 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
         sites: 0,
         skippedSites: 0,
         settings: 0,
-        proxyProfiles: 0,
         stacks: 0,
         missingPackages: [],
       } as T;

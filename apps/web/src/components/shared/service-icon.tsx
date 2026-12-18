@@ -109,7 +109,6 @@ const SIMPLE_ICONS: Record<string, SimpleIcon> = {
 /** 本地品牌 logo。roadrunner 官方标是纯白，浅色底下不可见，固定垫深色小底。 */
 const LOCAL_BRANDS: Record<string, { src: string; title: string; dark?: boolean }> = {
   memcached: { src: "/brands/memcached.png", title: "Memcached" },
-  mihomo: { src: "/brands/mihomo.png", title: "mihomo" },
   frankenphp: { src: "/brands/frankenphp.png", title: "FrankenPHP" },
   mailpit: { src: "/brands/mailpit.svg", title: "Mailpit" },
   rnacos: { src: "/brands/rnacos.png", title: "r-nacos" },

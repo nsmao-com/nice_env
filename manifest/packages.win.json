@@ -1,6 +1,6 @@
 {
-  "revision": 54,
-  "updated": "2026-12-16",
+  "revision": 55,
+  "updated": "2026-12-18",
   "packages": [
     {
       "id": "rust",
@@ -365,35 +365,6 @@
         ],
         "singleInstance": true,
         "dataDir": "redis"
-      }
-    },
-    {
-      "id": "mihomo",
-      "version": "1.19.10",
-      "category": "tool",
-      "displayName": "mihomo (Clash 内核)",
-      "description": "代理内核：规则分流 / 全局 / 直连，节点测速与系统代理",
-      "homepage": "https://github.com/MetaCubeX/mihomo",
-      "os": [
-        "windows"
-      ],
-      "arch": [
-        "x64"
-      ],
-      "kind": "archive",
-      "url": "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.10/mihomo-windows-amd64-v1.19.10.zip",
-      "sha256": "22f301591e522e81ecbd4ae2987b2fcb4642c234c870094904188c4dc1aceb60",
-      "sizeBytes": 11567011,
-      "entry": "mihomo-windows-amd64.exe",
-      "defaultPort": 17890,
-      "run": {
-        "args": [
-          "-d",
-          "{root}",
-          "-f",
-          "{etc}/config.yaml"
-        ],
-        "singleInstance": true
       }
     },
     {
@@ -1141,64 +1112,6 @@
         ],
         "singleInstance": true,
         "dataDir": "mongodb"
-      }
-    },
-    {
-      "id": "mihomo",
-      "version": "1.19.11",
-      "category": "tool",
-      "displayName": "mihomo 1.19",
-      "description": "Clash Meta 内核 1.19（最新）",
-      "os": [
-        "windows"
-      ],
-      "arch": [
-        "x64"
-      ],
-      "kind": "archive",
-      "url": "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.11/mihomo-windows-amd64-v1.19.11.zip",
-      "sha256": "2e5a35615ff93efe57d8a2790d26a084db039f58f4c9659ff0907ba87c2756f9",
-      "sizeBytes": 11578659,
-      "entry": "mihomo-windows-amd64.exe",
-      "homepage": "https://github.com/MetaCubeX/mihomo",
-      "defaultPort": 17890,
-      "run": {
-        "args": [
-          "-d",
-          "{root}",
-          "-f",
-          "{etc}/config.yaml"
-        ],
-        "singleInstance": true
-      }
-    },
-    {
-      "id": "mihomo",
-      "version": "1.18.10",
-      "category": "tool",
-      "displayName": "mihomo 1.18",
-      "description": "Clash Meta 内核 1.18（稳定旧版）",
-      "os": [
-        "windows"
-      ],
-      "arch": [
-        "x64"
-      ],
-      "kind": "archive",
-      "url": "https://github.com/MetaCubeX/mihomo/releases/download/v1.18.10/mihomo-windows-amd64-v1.18.10.zip",
-      "sha256": "4e3bdf3dfd5966da08da79243bd774ddca3558df67350af254085978a3f9cb66",
-      "sizeBytes": 10679111,
-      "entry": "mihomo-windows-amd64.exe",
-      "homepage": "https://github.com/MetaCubeX/mihomo",
-      "defaultPort": 17890,
-      "run": {
-        "args": [
-          "-d",
-          "{root}",
-          "-f",
-          "{etc}/config.yaml"
-        ],
-        "singleInstance": true
       }
     },
     {
@@ -5584,35 +5497,6 @@
         ]
       },
       "sha256": "ba9cefd6674b3f2f7bc67334c05305dc7c919643d76836e10767e70db0b5fb74"
-    },
-    {
-      "id": "mihomo",
-      "version": "1.19.31",
-      "category": "tool",
-      "displayName": "mihomo (Clash 内核)",
-      "description": "代理内核：规则分流 / 全局 / 直连，节点测速与系统代理",
-      "homepage": "https://github.com/MetaCubeX/mihomo",
-      "os": [
-        "windows"
-      ],
-      "arch": [
-        "x64"
-      ],
-      "kind": "archive",
-      "url": "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.31/mihomo-windows-amd64-v1.19.31.zip",
-      "sizeBytes": 22430598,
-      "entry": "mihomo-windows-amd64.exe",
-      "defaultPort": 17890,
-      "run": {
-        "args": [
-          "-d",
-          "{root}",
-          "-f",
-          "{etc}/config.yaml"
-        ],
-        "singleInstance": true
-      },
-      "sha256": "38b2420799d9e7cde77ec1a19c7150dd17ca77f7fb82d9f62cb8763a307eee67"
     },
     {
       "id": "postgresql",

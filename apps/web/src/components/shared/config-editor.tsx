@@ -69,7 +69,7 @@ function configForService(files: ConfigFileInfo[], service: string) {
   return files.find((file) => {
     if (file.requiresPackage !== id) return false;
     const configVersion = file.kind.split("@")[1];
-    if (!configVersion) return true; // Nginx、Apache、Mihomo 共用主配置。
+    if (!configVersion) return true; // Nginx、Apache 共用主配置。
     return version ? sameVersion(configVersion, version) : file.serviceId === id;
   });
 }

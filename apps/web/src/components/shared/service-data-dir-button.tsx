@@ -10,7 +10,7 @@ import { toastError } from "@/lib/hooks";
 import * as api from "@/lib/api";
 
 /** 通用服务的数据目录由 manifest 推导；内置数据库使用各自的管理页。 */
-const BUILTIN_SERVICES = new Set(["nginx", "apache", "php", "mysql", "postgresql", "mongodb", "redis", "mihomo"]);
+const BUILTIN_SERVICES = new Set(["nginx", "apache", "php", "mysql", "postgresql", "mongodb", "redis"]);
 
 export function ServiceDataDirButton({ service, disabled = false }: { service: ServiceStatus; disabled?: boolean }) {
   const t = useT();

@@ -414,7 +414,6 @@ export default function SettingsPage() {
       const desc = [
         `${t("settings.backup.rptSites")}: ${r.sites}`,
         `${t("settings.backup.rptSettings")}: ${r.settings}`,
-        `${t("settings.backup.rptProfiles")}: ${r.proxyProfiles}`,
         `${t("settings.backup.rptStacks")}: ${r.stacks}`,
         ...(r.certAutomations > 0 ? [`${t("settings.backup.rptCertAuto")}: ${r.certAutomations}`] : []),
         ...(r.certMonitors > 0 ? [`${t("settings.backup.rptCertMon")}: ${r.certMonitors}`] : []),

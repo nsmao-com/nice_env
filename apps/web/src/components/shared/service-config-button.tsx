@@ -18,7 +18,6 @@ const CONFIGURABLE_SERVICES = new Set([
   "redis",
   "apache",
   "caddy",
-  "mihomo",
   "postgresql",
   "mongodb",
   "qdrant",

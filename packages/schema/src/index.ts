@@ -1315,43 +1315,6 @@ export const XdebugSetupResult = z.object({
 });
 export type XdebugSetupResult = z.infer<typeof XdebugSetupResult>;
 
-/* ============ Clash / mihomo 代理 ============ */
-
-export const ProxyProfile = z.object({
-  id: z.string(),
-  name: z.string(),
-  url: z.string(),
-  active: z.boolean(),
-  addedAt: z.number(),
-});
-export type ProxyProfile = z.infer<typeof ProxyProfile>;
-
-export const ProxyNode = z.object({
-  name: z.string(),
-  type: z.string(),
-  alive: z.boolean().optional(),
-  history: z.array(z.number()).optional(),
-});
-export type ProxyNode = z.infer<typeof ProxyNode>;
-
-export const ProxyGroupView = z.object({
-  name: z.string(),
-  type: z.string(),
-  now: z.string(),
-  nodes: z.array(ProxyNode),
-});
-export type ProxyGroupView = z.infer<typeof ProxyGroupView>;
-
-export const ProxyStatusInfo = z.object({
-  running: z.boolean(),
-  mixedPort: z.number(),
-  controllerPort: z.number(),
-  mode: z.enum(["rule", "global", "direct"]),
-  systemProxyEnabled: z.boolean(),
-  version: z.string().optional(),
-});
-export type ProxyStatusInfo = z.infer<typeof ProxyStatusInfo>;
-
 /* ============ 设置 ============ */
 
 /** 可选界面字体（stack 即 CSS font-family；随应用打包，离线可用） */

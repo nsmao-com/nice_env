@@ -32,7 +32,6 @@ func builtinVersionSource(id string) versionSource {
 		"zincsearch":      {"zincsearch/zincsearch", "v", `zincsearch_[\d.]+_windows_x86_64\.tar\.gz$`, "zincsearch.exe"},
 		"rabbitmq":        {"rabbitmq/rabbitmq-server", "v", `rabbitmq-server-windows-[\d.]+\.zip$`, "rabbitmq_server-{version}/sbin/rabbitmq-server.bat"},
 		"ollama":          {"ollama/ollama", "v", `ollama-windows-amd64\.zip$`, "ollama.exe"},
-		"mihomo":          {"MetaCubeX/mihomo", "v", `^mihomo-windows-amd64-v[\d.]+\.zip$`, "mihomo-windows-amd64.exe"},
 		"adminer":         {"vrana/adminer", "v", `adminer-[\d.]+\.php$`, "adminer.php"},
 		"k6":              {"grafana/k6", "v", `k6-v[\d.]+-windows-amd64\.zip$`, "k6-v{version}-windows-amd64/k6.exe"},
 		"bun":             {"oven-sh/bun", "bun-v", `^bun-windows-x64\.zip$`, "bun-windows-x64/bun.exe"},

@@ -31,7 +31,7 @@ func serviceTier(id string) int {
 		return 0
 	case "php", "node", "python", "java", "go", "dotnet", "bun", "deno", "ruby", "rust", "zig", "flutter", "perl", "erlang", "ollama":
 		return 1
-	case "nginx", "apache", "caddy", "frankenphp", "tomcat", "roadrunner", "mihomo":
+	case "nginx", "apache", "caddy", "frankenphp", "tomcat", "roadrunner":
 		return 2
 	default:
 		return 3

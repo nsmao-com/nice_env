@@ -19,7 +19,6 @@ type configBundle struct {
 	Settings        [][2]string               `json:"settings"`
 	Packages        [][2]string               `json:"packages"`
 	Sites           []Site                    `json:"sites"`
-	ProxyProfiles   [][2]string               `json:"proxyProfiles"`
 	Stacks          []Stack                   `json:"stacks"`
 	CertAutomations []json.RawMessage         `json:"certAutomations"`
 	CertMonitors    []json.RawMessage         `json:"certMonitors"`
@@ -108,12 +107,12 @@ func (c *Core) registerConfigExport() {
 		if err = atomicWrite(in.Path, encoded); err != nil {
 			return nil, err
 		}
-		return len(bundle.Settings) + len(bundle.Packages) + len(bundle.Sites) + len(bundle.ProxyProfiles) + len(bundle.Stacks) + len(bundle.CertAutomations) + len(bundle.CertMonitors), nil
+		return len(bundle.Settings) + len(bundle.Packages) + len(bundle.Sites) + len(bundle.Stacks) + len(bundle.CertAutomations) + len(bundle.CertMonitors), nil
 	})
 }
 
 func (c *Core) exportConfigSnapshot(ctx context.Context) (configBundle, error) {
-	b := configBundle{Format: "niceservbay/backup-v1", AppVersion: c.Version, ExportedAt: time.Now().UnixMilli(), Settings: [][2]string{}, Packages: [][2]string{}, Sites: []Site{}, ProxyProfiles: [][2]string{}, Stacks: []Stack{}, CertAutomations: []json.RawMessage{}, CertMonitors: []json.RawMessage{}}
+	b := configBundle{Format: "niceservbay/backup-v1", AppVersion: c.Version, ExportedAt: time.Now().UnixMilli(), Settings: [][2]string{}, Packages: [][2]string{}, Sites: []Site{}, Stacks: []Stack{}, CertAutomations: []json.RawMessage{}, CertMonitors: []json.RawMessage{}}
 	tx, err := c.Store.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return b, err
@@ -141,14 +140,13 @@ func (c *Core) exportConfigSnapshot(ctx context.Context) (configBundle, error) {
 	}{
 		{"SELECT key,value FROM settings ORDER BY key", &b.Settings, true},
 		{"SELECT id,version FROM installed ORDER BY id,version", &b.Packages, false},
-		{"SELECT name,url FROM proxy_profiles ORDER BY id", &b.ProxyProfiles, false},
 	} {
 		if err = read(item.query, func(rows *sql.Rows) error {
 			var value [2]string
 			if err := rows.Scan(&value[0], &value[1]); err != nil {
 				return err
 			}
-			if !item.settings || transferableSetting(value[0]) {
+			if (item.settings && transferableSetting(value[0])) || (!item.settings && !retiredPackage(value[0])) {
 				*item.values = append(*item.values, value)
 			}
 			return nil
@@ -172,7 +170,9 @@ func (c *Core) exportConfigSnapshot(ctx context.Context) (configBundle, error) {
 		if err != nil {
 			return err
 		}
-		b.Stacks = append(b.Stacks, stack)
+		if len(stack.Items) > 0 {
+			b.Stacks = append(b.Stacks, stack)
+		}
 		return nil
 	}); err != nil {
 		return b, err

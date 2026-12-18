@@ -41,7 +41,6 @@ const PAGES: { href: string; icon: typeof LayoutDashboard; labelKey: string }[] 
   { href: "/stacks", icon: Layers, labelKey: "cmd.page.stacks" },
   { href: "/databases", icon: Database, labelKey: "cmd.page.databases" },
   { href: "/tls", icon: ShieldCheck, labelKey: "cmd.page.tls" },
-  { href: "/proxy", icon: Waypoints, labelKey: "cmd.page.proxy" },
   { href: "/configuration", icon: FileCog, labelKey: "nav.configuration" },
   { href: "/rewrites", icon: FileCog, labelKey: "nav.rewrites" },
   { href: "/network", icon: Waypoints, labelKey: "nav.network" },

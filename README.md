@@ -132,7 +132,7 @@ cmd/niceenv-cli          nsbctl / nsb-mcp / 隔离批量命令入口
 internal/desktop         原生窗口、托盘、Go 绑定、系统打开、重启
 apps/web                 React + Vite：19 个页面 + 向导 + 命令面板，React Router Hash 路由
 packages/schema          Zod schema（与 Go JSON 契约对齐）
-internal/core            服务、安装、站点、数据库、证书、任务、代理与配置
+internal/core            服务、安装、站点、数据库、证书、任务与配置
 internal/process         Windows Job Object / Unix 进程组 / 进程身份与信号
 packaging                Windows NSIS / macOS app 资源
 manifest/                套件清单（真实 URL + sha256，可远程更新）
@@ -154,7 +154,6 @@ manifest/                套件清单（真实 URL + sha256，可远程更新）
 | `sites.go` | 站点配置、hosts、证书、建库、脚手架与恢复 |
 | `config_import.go` / `config_export.go` | 配置快照、导入验证与事务恢复 |
 | `certificates.go` | 根 CA、多域名证书、导入导出和系统信任 |
-| `proxy.go` | mihomo 生命周期、订阅、REST API、系统代理恢复 |
 
 ### 服务如何扩展（两种路径）
 
@@ -194,7 +193,7 @@ Web 服务器（Nginx ×4 版本 / Apache / Caddy / FrankenPHP / Tomcat / RoadRu
 数据库（MySQL / MariaDB / PostgreSQL / MongoDB / Qdrant / Neo4j）、缓存与队列（Redis / Memcached / RabbitMQ）、
 搜索引擎（Meilisearch / ZincSearch / Elasticsearch）、对象存储（MinIO / RustFS）、
 服务治理（Consul / etcd / R-Nacos / Temporal）、AI（Ollama）、邮件（Mailpit）、DNS（CoreDNS）、
-FTP（SFTPGo）、隧道（Cloudflare Tunnel）、工具（Composer / Adminer / mihomo）。
+FTP（SFTPGo）、隧道（Cloudflare Tunnel）、工具（Composer / Adminer）。
 
 ## 端口约定（默认「标准档」，可在设置切换安全档）
 
@@ -207,7 +206,6 @@ FTP（SFTPGo）、隧道（Cloudflare Tunnel）、工具（Composer / Adminer / 
 | MongoDB | 27017 | 28017 |
 | Redis | 6379 | 26379 |
 | php-cgi 池 | 9100–9199（自动分配） | 同左 |
-| mihomo | 17890 / 控制 19090 | 同左 |
 
 **默认走标准档**：项目里写死的 `127.0.0.1:3306`、`redis://localhost:6379` 这类连接串开箱即用，
 不用为了连本地库去改代码。与本机已有环境冲突时，启动会明确报出「端口 X 已被 <进程名> 占用」，
@@ -349,7 +347,7 @@ AI 客户端的长期连接不会占住服务控制权；每次调用重新连�
 
 - **启动前预检**：每个服务启动前先探测自己的端口，被占时直接返回「端口 X 已被 <进程名> 占用」
   的人话错误（含 pid），覆盖 Nginx/Apache 的 **HTTP + HTTPS**、MySQL、PostgreSQL、MongoDB、
-  Redis、mihomo 的**混合端口与控制端口**——配置里会无条件 bind 的端口一个都不漏。
+  Redis 等服务的监听端口。
 - **自动释放（默认开，可关）**：启动服务前若端口被占，默认先把占用者收掉再启动。
   占用者是本应用自己的服务时走**优雅停止**（MySQL 干净关库、nginx 先 reload 停），
   是外部程序才直接结束；**结束过哪些端口会明确 toast 告知**，不会悄悄杀掉别人的进程。
@@ -594,7 +592,7 @@ Apache 的隐藏目录保护仅匹配站点文档根内部的目录，允许项�
 - 下载镜像源 + 远端套件清单地址（填了「检查更新」才能发现新版本；发现后在更新弹窗点「应用新清单」，
   清单落盘为快照、重启后生效；设置页「恢复内置清单」可随时回退）
 - 数据目录（查看 / 打开 / 迁移）
-- **配置导入 / 导出**：站点 + 已装套件清单 + 设置 + 端口覆盖 + 服务栈 + 代理订阅 → 单个 JSON；
+- **配置导入 / 导出**：站点 + 已装套件清单 + 可迁移设置 + 服务栈 + 证书自动化与监控 → 单个 JSON；
   **支持拖拽**——把备份 JSON 拖到设置页任意位置即可导入（拖进来时全屏提示投放区），
   也可以走「导入配置」按钮选文件。导入只新增/覆盖，不删站点、不卸载套件；
   缺什么套件会在结果里列出来让你补装。
@@ -604,7 +602,7 @@ Apache 的隐藏目录保护仅匹配站点文档根内部的目录，允许项�
 ## macOS 套件支持
 
 `manifest/packages.mac.json` 收录了 Node.js、npm、pnpm、Bun、Deno、Python、Go、Rust、Composer、
-MySQL、MongoDB、MongoDB Database Tools、mongosh、Redis、mihomo、NATS、Mailpit、etcd 和 Caddy。
+MySQL、MongoDB、MongoDB Database Tools、mongosh、Redis、NATS、Mailpit、etcd 和 Caddy。
 具体版本按 Apple Silicon 或 Intel 架构筛选。Composer 需要本机已有可用的 PHP。
 Redis 7.2.11 和 7.4.7 随包安装对应架构的 redis-cli 和 OpenSSL 动态库，不依赖 Homebrew。
 
@@ -621,7 +619,7 @@ Mailpit、etcd、Redis 和 Caddy 的启动、重启及停止，以及 Redis 的 
 
 ## 配置导入 / 导出
 
-设置页「配置导入 / 导出」：一键把**站点 + 已装套件清单 + 全部设置 + 代理订阅**导出为单个 JSON；换机导入时站点配置自动重建（域名冲突跳过）、设置与订阅恢复，并列出待补装的套件清单。套件本体（运行时大文件）不随备份走。
+设置页「配置导入 / 导出」：一键把**站点 + 已装套件清单 + 可迁移设置 + 服务栈**导出为单个 JSON；换机导入时站点配置自动重建（域名冲突跳过）、恢复设置与服务栈，并列出待补装的套件清单。套件本体（运行时大文件）不随备份走。
 
 ## i18n（中英双语）
 
@@ -682,11 +680,10 @@ Mailpit、etcd、Redis 和 Caddy 的启动、重启及停止，以及 Redis 的 
 | Ollama | 0.35.0 / 0.34.4 / 0.34.2 / 0.34.1 / 0.34.0 / 0.33.3 |
 | Composer | 2.10.3 / 2.8.5 / 2.7.9 |
 | Adminer | 6.1.1 / 6.1.0 / 6.0.2 / 6.0.1 / 6.0.0 / 4.8.1 |
-| mihomo | 1.19.31 / 1.19.11 / 1.19.10 / 1.18.10 |
 | k6 | 2.3.0 / 2.2.0 / 2.1.0 / 1.8.1 |
 | Temporal CLI | 1.9.1 / 1.8.3 / 1.8.2 / 1.8.1 |
 
-**单实例服务**（Nginx/Apache/MySQL/PG/Mongo/Redis/mihomo 等）支持「切换使用版本」：已装徽标间点击即切换，运行中会提示先停止；**多实例服务**（PHP 池、MySQL）逐版本独立启停，可并行。
+**单实例服务**（Nginx/Apache/MySQL/PG/Mongo/Redis 等）支持「切换使用版本」：已装徽标间点击即切换，运行中会提示先停止；**多实例服务**（PHP 池、MySQL）逐版本独立启停，可并行。
 
 **暂未提供多版本的服务及原因**（`flutter`, `ruby`, `ruby-devkit`, `rustfs`）：
 清单条目里带 `note` 字段写明具体原因，例如 Ruby 的 Windows 包只有 `.7z`（安装管线暂只支持
@@ -700,7 +697,7 @@ Go 迁移的实际验收范围和限制见 [迁移与验收](docs/go-wails-v3.md
 
 Windows 发布包使用 NSIS。macOS 在对应架构的原生 runner 上编译 Go/Wails，生成 app、ad-hoc 签名和 dmg；没有商业代码签名或公证。Release 必须等 Windows x64、macOS Intel 和 Apple Silicon 三个包全部成功，校验哈希后统一发布。
 
-GUI 验收需覆盖首次启动、服务栈、创建 PHP 站点、数据库工作台、证书、计划任务、AI、托盘、重启和更新。编译通过及 328 个命令齐全都不能替代这些行为验收。
+GUI 验收需覆盖首次启动、服务栈、创建 PHP 站点、数据库工作台、证书、计划任务、AI、托盘、重启和更新。编译通过及 314 个保留命令齐全都不能替代这些行为验收。
 
 ## 数据与进程保护
 

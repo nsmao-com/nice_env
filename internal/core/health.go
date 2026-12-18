@@ -104,6 +104,7 @@ func (c *Core) healthCheck(ctx context.Context) (healthReport, error) {
 	if err != nil {
 		return r, err
 	}
+	installed = activePackageRows(installed)
 	has := map[string]bool{}
 	for _, p := range installed {
 		if err := ctx.Err(); err != nil {

@@ -163,7 +163,6 @@ func Open(ctx context.Context, home, version string, emit EventSink) (*Core, err
 	c.registerTray()
 	c.registerTunnels()
 	c.registerDNS()
-	c.registerProxy()
 	c.registerDatabaseImport()
 	c.registerMCP()
 	c.registerDataDirectory()

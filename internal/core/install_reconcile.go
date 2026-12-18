@@ -36,7 +36,7 @@ func (c *Core) reconcilePackages(ctx context.Context) (any, error) {
 		if err = ctx.Err(); err != nil {
 			return nil, err
 		}
-		if !id.IsDir() || !safePart(id.Name()) || id.Type()&os.ModeSymlink != 0 {
+		if !id.IsDir() || retiredPackage(id.Name()) || !safePart(id.Name()) || id.Type()&os.ModeSymlink != 0 {
 			continue
 		}
 		packageDir := filepath.Join(runtimes, id.Name())

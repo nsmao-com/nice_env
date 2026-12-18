@@ -68,9 +68,6 @@ import type {
   SiteBulkReport,
   ToolMirrorStatus,
   CertRecord,
-  ProxyProfile,
-  ProxyGroupView,
-  ProxyStatusInfo,
   AppSettings,
   CreateSiteInput,
   VersionCatalog,
@@ -695,54 +692,6 @@ export const toolMirrorSet = (manager: string, url: string) =>
 export const toolMirrorReset = (manager: string) =>
   safe(invoke<boolean>("tool_mirror_reset", { manager }));
 
-/* 代理（Clash/mihomo） */
-export const proxyStatus = () => safe(invoke<ProxyStatusInfo>("proxy_status"));
-export const proxyStart = () => safe(invoke<boolean>("proxy_start"));
-export const proxyStop = () => safe(invoke<boolean>("proxy_stop"));
-export const proxySetSystem = (enabled: boolean) =>
-  safe(invoke<boolean>("proxy_set_system", { enabled }));
-export const proxySetMode = (mode: "rule" | "global" | "direct") =>
-  safe(invoke<boolean>("proxy_set_mode", { mode }));
-export const proxyProfiles = () => safe(invoke<ProxyProfile[]>("proxy_profiles"));
-export const proxyImport = (name: string, url: string) =>
-  safe(invoke<ProxyProfile>("proxy_import", { name, url }));
-export const proxyActivateProfile = (id: string) =>
-  safe(invoke<boolean>("proxy_activate_profile", { id }));
-export const proxyDeleteProfile = (id: string) =>
-  safe(invoke<boolean>("proxy_delete_profile", { id }));
-export const proxyNodes = () => safe(invoke<ProxyGroupView[]>("proxy_nodes"));
-export const proxySelectNode = (group: string, node: string) =>
-  safe(invoke<boolean>("proxy_select_node", { group, node }));
-export const proxyDelayTest = (node: string) =>
-  safe(invoke<number>("proxy_delay_test", { node }));
-
-/** mihomo 实时连接（GET /connections 直通） */
-export interface ProxyConnection {
-  id: string;
-  upload: number;
-  download: number;
-  start: string;
-  chains: string[];
-  metadata?: {
-    network?: string;
-    type?: string;
-    host?: string;
-    destinationIP?: string;
-    destinationPort?: string;
-    sourceIP?: string;
-  };
-}
-export interface ProxyConnectionsInfo {
-  downloadTotal?: number;
-  uploadTotal?: number;
-  connections?: ProxyConnection[] | null;
-}
-export const proxyConnections = () =>
-  safe(invoke<ProxyConnectionsInfo>("proxy_connections"));
-/** 重新拉取订阅并覆盖原文件（激活中的订阅会自动重写主配置并重启内核） */
-export const proxyUpdateProfile = (id: string) =>
-  safe(invoke<boolean>("proxy_update_profile", { id }));
-
 /* ================= 工具箱扩展（计划任务 / 快速隧道 / Ollama / Adminer） ================= */
 
 export interface CronJob {
@@ -935,7 +884,6 @@ export interface ConfigImportReport {
   sites: number;
   skippedSites: number;
   settings: number;
-  proxyProfiles: number;
   stacks: number;
   certAutomations: number;
   certMonitors: number;

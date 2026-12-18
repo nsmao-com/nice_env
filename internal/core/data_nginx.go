@@ -230,6 +230,16 @@ func planNginxMove(ctx context.Context, root string, rebase dataPathRebase, over
 						continue
 					}
 					paths, err := resolve(base, value, !resource)
+					// Uninstall preserves nginx.conf. The next Nginx start rebinds
+					// its generated MIME include to the selected runtime.
+					if os.IsNotExist(err) && overrides == nil && name == "include" && depth == 0 && sameLocalPath(path, filepath.Join(root, "etc", "nginx", "nginx.conf")) {
+						version := managedNginxMIMEVersion(rebase.source, value, body[node.start:node.end])
+						if version != "" {
+							if _, statErr := os.Lstat(filepath.Join(root, "runtimes", "nginx", version)); os.IsNotExist(statErr) {
+								continue
+							}
+						}
+					}
 					if err != nil {
 						return err
 					}

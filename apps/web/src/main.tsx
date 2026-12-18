@@ -17,7 +17,6 @@ const pages = [
   ["models", React.lazy(() => import("./app/models/page"))],
   ["network", React.lazy(() => import("./app/network/page"))],
   ["packages", React.lazy(() => import("./app/packages/page"))],
-  ["proxy", React.lazy(() => import("./app/proxy/page"))],
   ["rewrites", React.lazy(() => import("./app/rewrites/page"))],
   ["settings", React.lazy(() => import("./app/settings/page"))],
   ["sites", React.lazy(() => import("./app/sites/page"))],

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -24,7 +25,24 @@ type Catalog struct {
 	legacyRedis map[string]any
 }
 
+// An upgrade can still have a cached manifest, installed snapshots and stack
+// references. Ignore retired packages without deleting the user's files.
+func retiredPackage(key string) bool {
+	id, _, _ := strings.Cut(key, "@")
+	return strings.EqualFold(strings.TrimSpace(id), "mihomo")
+}
+
+func activePackageRows(rows []map[string]any) []map[string]any {
+	return slices.DeleteFunc(rows, func(row map[string]any) bool {
+		id, _ := row["id"].(string)
+		return retiredPackage(id)
+	})
+}
+
 func compatible(entry map[string]any) bool {
+	if id, _ := entry["id"].(string); retiredPackage(id) {
+		return false
+	}
 	osName := runtime.GOOS
 	if osName == "darwin" {
 		osName = "macos"
@@ -210,7 +228,7 @@ func (c *Core) registerCatalog() {
 		if args.ID == "" || args.Version == "" {
 			return nil, invalid("套件和版本不能为空")
 		}
-		if !safePart(args.ID) || !safePart(args.Version) {
+		if retiredPackage(args.ID) || !safePart(args.ID) || !safePart(args.Version) {
 			return nil, invalid("套件或版本标识无效")
 		}
 		var selected, category, dir string
@@ -298,7 +316,7 @@ func (c *Core) packageViews(ctx context.Context) ([]map[string]any, error) {
 	}
 	active := map[string]string{}
 	installations := map[string]map[string]any{}
-	for _, record := range installed {
+	for _, record := range activePackageRows(installed) {
 		id := record["id"].(string)
 		version := record["version"].(string)
 		key := id + "@" + canonicalVersion(version)

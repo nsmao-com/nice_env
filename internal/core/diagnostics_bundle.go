@@ -120,7 +120,7 @@ func (c *Core) buildDiagnostics(ctx context.Context) (diagnosticsBundle, error) 
 		return result, err
 	}
 	appendText("\n## 已安装套件\n\n")
-	for _, item := range installed {
+	for _, item := range activePackageRows(installed) {
 		appendText(fmt.Sprintf("- %s %s（%s）\n", item["id"], item["version"], item["category"]))
 	}
 	appendText("\n## 服务端口\n\n")

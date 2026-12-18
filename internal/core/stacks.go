@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -41,6 +42,10 @@ func newID(prefix string) (string, error) {
 	return prefix + "-" + hex.EncodeToString(bytes[:]), nil
 }
 
+func activeStackItems(items []StackItem) []StackItem {
+	return slices.DeleteFunc(items, func(item StackItem) bool { return retiredPackage(item.ServiceID) })
+}
+
 func scanStack(row interface{ Scan(...any) error }) (Stack, error) {
 	var s Stack
 	var items string
@@ -49,6 +54,7 @@ func scanStack(row interface{ Scan(...any) error }) (Stack, error) {
 		return s, err
 	}
 	err = json.Unmarshal([]byte(items), &s.Items)
+	s.Items = activeStackItems(s.Items)
 	return s, err
 }
 
@@ -105,7 +111,9 @@ func (c *Core) registerStacks() {
 			if err != nil {
 				return nil, err
 			}
-			result = append(result, s)
+			if len(s.Items) > 0 {
+				result = append(result, s)
+			}
 		}
 		return result, rows.Err()
 	})
@@ -181,7 +189,7 @@ func (c *Core) saveStack(ctx context.Context, input StackInput) (Stack, error) {
 	sort.SliceStable(input.Items, func(i, j int) bool { return input.Items[i].Order < input.Items[j].Order })
 	seen := map[string]bool{}
 	for _, item := range input.Items {
-		if item.ServiceID == "" || len(item.ServiceID) > 200 || strings.ContainsAny(item.ServiceID, "\x00\r\n") {
+		if item.ServiceID == "" || retiredPackage(item.ServiceID) || len(item.ServiceID) > 200 || strings.ContainsAny(item.ServiceID, "\x00\r\n") {
 			return s, invalid("服务标识无效")
 		}
 		if !seen[item.ServiceID] {

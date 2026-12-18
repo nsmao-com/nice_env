@@ -11,7 +11,6 @@ import {
   Layers,
   Database,
   ShieldCheck,
-  Waypoints,
   Wrench,
   ScrollText,
   Settings,
@@ -41,7 +40,6 @@ const NAV = [
     items: [
       { href: "/databases", icon: Database, key: "nav.databases" as const },
       { href: "/tls", icon: ShieldCheck, key: "nav.tls" as const },
-      { href: "/proxy", icon: Waypoints, key: "nav.proxy" as const },
       { href: "/network", icon: Network, key: "nav.network" as const },
       { href: "/environment", icon: Terminal, key: "nav.environment" as const },
       { href: "/tasks", icon: CalendarClock, key: "nav.tasks" as const },

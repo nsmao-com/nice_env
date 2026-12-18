@@ -182,6 +182,16 @@ func (c *Core) completeNginxPools(text string) (string, error) {
 // and paths outside this data home's runtime tree belong to the user.
 var nginxMIMEPath = regexp.MustCompile(`^([0-9]+\.[0-9]+\.[0-9]+)/(?:nginx-([0-9]+\.[0-9]+\.[0-9]+)/)?conf/mime\.types$`)
 
+func managedNginxMIMEVersion(home, value, directive string) string {
+	root := filepath.Join(DisplayPath(home), "runtimes", "nginx")
+	rel, err := filepath.Rel(root, DisplayPath(value))
+	match := nginxMIMEPath.FindStringSubmatch(filepath.ToSlash(rel))
+	if err != nil || match == nil || (match[2] != "" && match[1] != match[2]) || directive != "include "+nginxQuote(value)+";" {
+		return ""
+	}
+	return match[1]
+}
+
 func (c *Core) completeNginxConfig(text, program string) (string, error) {
 	nodes, err := parseNginx(text)
 	if err != nil {
@@ -265,10 +275,7 @@ func (c *Core) completeNginxConfig(text, program string) (string, error) {
 	}
 	for _, node := range http.children {
 		if program != "" && node.open < 0 && len(node.words) == 2 && node.words[0] == "include" {
-			root := filepath.Join(DisplayPath(c.Home), "runtimes", "nginx")
-			rel, err := filepath.Rel(root, DisplayPath(node.words[1]))
-			match := nginxMIMEPath.FindStringSubmatch(filepath.ToSlash(rel))
-			if err == nil && match != nil && (match[2] == "" || match[1] == match[2]) && text[node.start:node.end] == "include "+nginxQuote(node.words[1])+";" {
+			if managedNginxMIMEVersion(c.Home, node.words[1], text[node.start:node.end]) != "" {
 				mime := filepath.Join(filepath.Dir(program), "conf", "mime.types")
 				edits = append(edits, replacement{node.start, node.end, "include " + nginxQuote(mime) + ";"})
 			}

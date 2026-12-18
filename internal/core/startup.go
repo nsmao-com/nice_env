@@ -86,6 +86,9 @@ func (c *Core) StartLaunch(parent context.Context) {
 				status.Error = publicError(stackError(err))
 				return
 			}
+			if len(stack.Items) == 0 {
+				return
+			}
 			status.StackName = &stack.Name
 			status.Phase = "running"
 			publish()

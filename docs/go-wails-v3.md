@@ -4,10 +4,10 @@
 
 ## 实现范围
 
-旧版 328 个命令均已接入 Go 核心或桌面适配层，契约保留在 `native-command-contract.json`。`scripts/wails-port-status.mjs --require-complete` 检查入口缺项，不能代替运行验证。
+`native-command-contract.json` 保留旧版 328 个命令的历史契约。自 v2.0.23 起，内置代理模块的 14 个命令已移除。`scripts/wails-port-status.mjs --require-complete` 检查其余 314 个命令是否接入，并禁止重新注册已移除的命令。此检查不能代替运行验证。
 
 - `cmd/niceenv`、`internal/desktop`：原生窗口、托盘面板、事件、文件选择、系统打开、自启动、退出与数据迁移重启。
-- `internal/core`：套件安装/版本、服务生命周期/原生配置校验、站点/脚手架、数据库工作台/备份/外部导入、目录迁移、证书/ACME/部署、代理/DNS/隧道、环境/工具镜像、任务/看门狗、AI、MCP、更新。
+- `internal/core`：套件安装/版本、服务生命周期/原生配置校验、站点/脚手架、数据库工作台/备份/外部导入、目录迁移、证书/ACME/部署、DNS/隧道、环境/工具镜像、任务/看门狗、AI、MCP、更新。
 - `internal/process`：Windows Job Object、Unix 进程组、进程身份校验、正常停机信号、隐藏子进程与分离的 CLI 控制器。
 - `cmd/niceenv-cli`：独立验收批量入口；打包为 nsbctl/nsb-mcp 时使用桌面控制器，CLI 退出不会停止其管理的服务。
 - `apps/web`：沿用 React 页面，统一 Wails Invoke 与事件适配。浏览器预览 mock 与原生执行分离。
@@ -46,7 +46,7 @@ CI 使用 Go 编译/静态检查与前端类型/现有逻辑检查。Release 验
 
 | 范围 | 验证内容 |
 | --- | --- |
-| 服务 | Nginx/Apache/Caddy/PHP、MySQL/PostgreSQL/Redis、MongoDB、Memcached、Consul、MinIO、CoreDNS、Qdrant、SFTPGo、mihomo、JVM 服务的实际启停、端口归属、专用就绪与配置保留 |
+| 服务 | Nginx/Apache/Caddy/PHP、MySQL/PostgreSQL/Redis、MongoDB、Memcached、Consul、MinIO、CoreDNS、Qdrant、SFTPGo、JVM 服务的实际启停、端口归属、专用就绪与配置保留 |
 | 网站 | 静态/PHP/代理/跳转、网络模式、PHP pin、脚手架、项目归档、配置失败恢复；Nginx 重载后立即访问及 8 秒长请求不中断 |
 | 数据库 | MySQL/PostgreSQL 工作台和备份路径、Redis/MongoDB 数据与认证/备份、Adminer/phpMyAdmin 实际 HTTP 登录；双 MySQL 8.0 外部导入、旧目标备份、同实例拒绝 |
 | 数据移动 | 文件哈希与路径重映射、源目录保留、取消冻结、SFTPGo SQLite/Bolt、Tomcat/PostgreSQL 配置、桌面迁移重启和回退 |
@@ -99,7 +99,7 @@ v2.0.9 修复本地证书重新签发与导入证书替换只重载 Nginx 的遗
 
 v2.0.10 修复 Temurin JDK 21 版本目录因 GitHub 单页超过 32 MiB 而没有可选版本的问题。Temurin 改用较小分页；其他 GitHub 源遇到同类超限时自动缩小分页，并从相同偏移重试，保留原有扫描数量和响应大小限制。真实联网返回 15 个 JDK 版本，缓存一致，选出的 21.0.13+9 在隔离目录下载、校验、安装后可执行 `java -version`。证据为 `catalog-text-status-native-2.0.9.json`、`jdk-catalog-native-after.json`、`jdk-install-native-after.json`。
 
-MongoDB 现有连接凭据保存补充了 12 次真实调用：有效凭据验证保存、错误密码不覆盖原记录、非法认证库拒绝、重启后旧表单失效、刷新后重新保存与停机清理。证据为 `mongodb-auth-connection-native.json`，不记录密码。全页面交互、系统 DNS/代理接管及需要外部凭据的功能仍需独立验收，不能将命令注册或拒绝分支验证视为全部行为通过。
+MongoDB 现有连接凭据保存补充了 12 次真实调用：有效凭据验证保存、错误密码不覆盖原记录、非法认证库拒绝、重启后旧表单失效、刷新后重新保存与停机清理。证据为 `mongodb-auth-connection-native.json`，不记录密码。全页面交互、系统 DNS 接管及需要外部凭据的功能仍需独立验收，不能将命令注册或拒绝分支验证视为全部行为通过。
 
 ## 仍需完成的验收
 

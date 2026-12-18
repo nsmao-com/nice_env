@@ -53,15 +53,14 @@ nice-servbay/
     │       ├── packages/         # 清单解析 + 安装管线(下载/校验/解压/配置/卸载)
     │       ├── download.rs       # 断点续传 + sha256 + 取消 + 进度事件
     │       ├── services/         # ServiceManager: 状态机/进程树/健康检查/日志
-    │       ├── configgen/        # nginx.conf / php.ini / my.ini / redis.conf / mihomo yaml
+    │       ├── configgen/        # nginx.conf / php.ini / my.ini / redis.conf
     │       ├── sites.rs          # 站点 CRUD → vhost + hosts + 证书 + 重载
     │       ├── hosts.rs          # 标记块合并写 hosts
     │       ├── tls.rs            # rcgen 根 CA + 站点证书签发/续签
     │       ├── ports.rs          # 端口诊断/区间扫描/结束占用者(自有服务优雅停,外部进程才 kill)
     │       ├── stacks.rs         # 服务栈:内置预设 + 自定义组合,一键按序启动/逆序停止
     │       ├── stats.rs          # CPU/RAM/磁盘 + 每服务内存
-    │       ├── dbadmin.rs        # MySQL 建库建号/改密/连接串
-    │       └── proxy/            # mihomo(Clash) 生命周期 + REST API + 系统代理
+    │       └── dbadmin.rs        # MySQL 建库建号/改密/连接串
     └── platform/                 # win / mac 差异
         └── src/
             ├── job.rs            # Windows Job Object(KILL_ON_JOB_CLOSE) / unix 进程组
@@ -105,7 +104,7 @@ interface InstalledPackage {
 
 type ServiceState = "stopped" | "starting" | "running" | "stopping" | "error" | "unknown";
 interface ServiceStatus {
-  id: string;                             // "nginx" | "php@8.3" | "mysql@8.0" | "mihomo"
+  id: string;                             // "nginx" | "php@8.3" | "mysql@8.0"
   label: string; state: ServiceState;
   pids: number[]; port?: number; version?: string;
   memoryMb?: number; uptimeSec?: number;
@@ -200,7 +199,7 @@ WebView 拿不到拖入文件的真实路径，改由前端读文本交给后端
 | P1-11 | 冒烟验收 | 无头 --smoke-test：装 4 件套(安全端口) → 建站 → curl phpinfo → PDO 连 MySQL → 原生 RESP 连 Redis → 清理，全程不触碰 FlyEnv |
 
 端口默认（**标准档**，可切安全档；每个端口还能在设置里逐个覆盖）：
-nginx 80/443 · apache 8080/8443 · php-cgi 9100+ · MySQL 3306 · PostgreSQL 5432 · MongoDB 27017 · Redis 6379 · mihomo 17890/19090。
+nginx 80/443 · apache 8080/8443 · php-cgi 9100+ · MySQL 3306 · PostgreSQL 5432 · MongoDB 27017 · Redis 6379。
 默认走标准端口是为了让项目里写死的 `127.0.0.1:3306` 这类连接串开箱即用；
 起冲突时启动前预检会把「端口 + 占用进程 pid」带进 AppError，前端据此提供「结束占用并重试」。
 
